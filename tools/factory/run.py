@@ -26,7 +26,7 @@ import perf  # noqa: E402
 import qodo  # noqa: E402
 import work  # noqa: E402
 from common import Events, lane_lock, legacy_lane_gate, load_config  # noqa: E402
-from github import GitHub  # noqa: E402
+from github import GitHub, PublicationPending  # noqa: E402
 from ticket import criteria, gate  # noqa: E402
 from verdict import Facts, judge, unknown_findings  # noqa: E402
 
@@ -35,6 +35,14 @@ def demote(text: str) -> str:
     """Agent text quoted in the PR body, with `## ` headings turned into `### `, so a plan that repeats
     `## Performance claim` cannot end or duplicate a section the factory reads back."""
     return re.sub(r"(?m)^##(?=\s)", "###", text)
+
+
+NETWORK_FAILURE = re.compile(
+    r"tls handshake timeout|i/o timeout|connection (?:timed out|reset|refused)|"
+    r"operation timed out|could not resolve host|temporary failure in name resolution|"
+    r"network is unreachable|unexpected eof|http(?:/[\d.]+| error| status| status code)?[ :]+50[234]\b",
+    re.IGNORECASE,
+)
 
 
 class Run:
@@ -55,10 +63,123 @@ class Run:
         self.pr: dict | None = None
         self.remove_trigger = False
         self.record: dict = {"issue": number, "started": self.stamp, "branch": self.branch}
+        self.resume_path = home / "resume" / f"{number}.json"
+        self.resume_data: dict | None = None
+        self.retry_error: str | None = None
+        self.replaying_finish = False
+        self.reviewed_sets: set[tuple[str, ...]] = set()
+        self.native_libraries: dict[str, str | None] = {}
 
     # ---- helpers -------------------------------------------------------------------------
     def path(self, name: str) -> str:
         return str(self.logs / name)
+
+    def save_resume(self, phase: str, **publication) -> None:
+        data = {
+            "repo": self.cfg["repo"], "issue": self.number, "branch": self.branch, "phase": phase,
+            "base": self.record.get("base"), "extraChecks": self.record.get("extraChecks"),
+            "facts": asdict(self.facts), "pr": self.pr["number"] if self.pr else None,
+            "reviewed": sorted(self.reviewed_sets), "nativeLibraries": self.native_libraries, **publication,
+        }
+        self.resume_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.resume_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(self.resume_path)
+        self.resume_data = data
+
+    def defer(self, error: str) -> None:
+        self.retry_error = error
+        self.ev.add("resume-pending", issue=self.number, head=self.facts.head, error=error)
+
+    def resume(self, issue: dict, data: dict) -> bool:
+        self.resume_data = data
+        if (data["repo"], data["issue"], data["branch"]) != (self.cfg["repo"], self.number, self.branch):
+            raise RuntimeError("the saved factory run belongs to a different issue or repository")
+        self.facts = Facts(**data["facts"])
+        head = self.facts.head
+        phase = data["phase"]
+        if not head or self.facts.checks_sha != head or phase not in {"publish", "review", "finish"}:
+            raise RuntimeError("the saved factory run has no matching checked commit")
+        self.base = data["base"]
+        self.record.update(base=self.base, extraChecks=data["extraChecks"])
+        self.accepted = {entry.split(": ", 1)[0] for entry in self.facts.accepted_disputes}
+        self.reviewed_sets = {tuple(ids) for ids in data["reviewed"]}
+        self.native_libraries = data.get("nativeLibraries", {})
+        pr = (self.gh.publication_pr(self.branch, self.cfg["base"], data["pr"])
+              if phase != "finish" or data["pr"] else None)
+        previous = data.get("previous")
+        if pr and pr["headRefOid"] not in (head, previous):
+            raise RuntimeError("the PR head changed outside the factory")
+        if not pr and phase == "review":
+            raise RuntimeError("the previously published PR could not be found")
+        labels = self.cfg["labels"]
+        held = set(self.cfg["skipLabels"]) | {labels["help"]}
+        current_labels = set(issue["labels"]) | set((pr or {}).get("labels", []))
+        if current_labels.intersection(self.cfg["skipLabels"]) or (
+                phase != "finish" and current_labels.intersection(held)):
+            self.resume_path.unlink(missing_ok=True)
+            self.ev.add("resume-stopped", issue=self.number, reason="a label stops automatic work")
+            return False
+        self.pr = pr
+        if pr:
+            self.record["pr"] = pr["url"]
+        self.ev.add("resume", phase=phase, issue=self.number, head=head, pr=self.record.get("pr"))
+        if phase == "finish":
+            self.replaying_finish = True
+            return True
+
+        self.candidate = checks.Candidate(self.cfg, self.workdir, self.facts)
+        supplied_extra = data["extraChecks"]["run"]
+        extra, rejected, duplicate = checks.extra_checks(supplied_extra, self.cfg["checks"]["extraCheckPattern"],
+                                                         checks.already_run(self.cfg))
+        if rejected or duplicate or extra != supplied_extra:
+            raise RuntimeError("saved checks no longer match the factory's allowlist")
+        runner_dir = str(Path(__file__).resolve().parents[2])
+        work.ensure(runner_dir, self.workdir, f"{self.cfg['remote']}/{self.cfg['base']}")
+        if work.dirty(self.workdir):
+            raise RuntimeError("the Issue worktree has uncommitted changes")
+        if work.head(self.workdir) != head or work.git(self.workdir, "rev-parse", "--abbrev-ref", "HEAD") != self.branch:
+            if work.git(self.workdir, "rev-parse", "--verify", f"refs/heads/{self.branch}") != head:
+                raise RuntimeError("the local issue branch head changed outside the saved run")
+            work.checkout(self.workdir, head, branch=self.branch)
+        if work.head(self.workdir) != head:
+            raise RuntimeError("the Issue worktree does not have the checked commit")
+        self.restore_native_libraries()
+        if not pr or pr["headRefOid"] == previous:
+            ref = f"refs/heads/{self.branch}"
+            remote = work.git(self.workdir, "ls-remote", "--heads", self.cfg["remote"], ref)
+            if remote != f"{head}\t{ref}":
+                if remote != (f"{previous}\t{ref}" if previous else ""):
+                    raise RuntimeError("the remote issue branch head changed outside the factory")
+                work.push(self.workdir, self.cfg["remote"], self.branch, expected_head=previous or "")
+        if not pr:
+            pr = self.gh.create_pr(self.branch, self.cfg["base"], data["title"], data["body"])
+        elif pr["headRefOid"] == previous:
+            pr = self.gh.publication_pr(self.branch, self.cfg["base"], pr["number"])
+            if pr["headRefOid"] == previous:
+                raise PublicationPending("the pushed review fix is not visible on the PR yet")
+        if not pr or pr["headRefOid"] != head:
+            raise RuntimeError("the PR head could not be verified after publication")
+        self.pr = pr
+        self.record["pr"] = pr["url"]
+        self.save_resume("review")
+        self.pr_loop(issue, extra, self.facts.base_failures)
+        return True
+
+    def restore_native_libraries(self) -> None:
+        if not self.facts.native_changed:
+            return
+        libraries = self.cfg["checks"]["nativeBuildOutputs"]
+        found = {path: checks.file_digest(Path(self.workdir) / path) for path in libraries}
+        if all(found.values()) and found == self.native_libraries:
+            return
+        results: list[dict] = []
+        runner = checks.Runner(self.cfg, self.workdir, self.path("checks-resume-native"))
+        ok = runner.run_native(results)
+        self.ev.add("resume-native", results=results)
+        if not ok or checks.failed(results):
+            raise RuntimeError("could not restore the verified macOS libraries for the checked commit")
+        self.native_libraries = results[0]["libraries"]
 
     def stop_with_patch(self, reason: str, base: str) -> None:
         patches = work.save_patch(self.workdir, base, self.logs / "fix.patch")
@@ -103,6 +224,8 @@ class Run:
             self.facts.stopped_by = "no changes remain after the checks"
             return False
         self.facts.head = self.facts.checks_sha = work.commit(self.workdir, message)
+        if self.candidate.built:
+            self.native_libraries = dict(self.candidate.built)
         self.candidate.committed()
         return True
 
@@ -324,7 +447,6 @@ class Run:
                 f"Implemented-By: Codex ({self.cfg['agent']['model']})\n")
 
     def pr_loop(self, issue: dict, extra: list[str], base_failed: list[str]) -> None:
-        seen: set[tuple] = set()
         lim = self.cfg["limits"]
         while True:
             head = self.facts.head
@@ -336,6 +458,10 @@ class Run:
             self.facts.review_complete = session.get("review_complete") if session.get("commit_sha") == head else None
             self.facts.findings = rev.get("findings") or []
             self.facts.ci_state = self.wait_ci(head, lim["ciTimeoutMinutes"])
+            if self.resume_data and self.facts.ci_state == "error" and self.gh.errors:
+                if NETWORK_FAILURE.search(self.gh.errors[-1]):
+                    self.defer(self.gh.errors[-1])
+                    return
             block = qodo.blocking(self.facts.findings)
             self.ev.add("pr-review", round=self.facts.review_rounds, status=self.facts.review_status,
                         blocking=len(block), ci=self.facts.ci_state)
@@ -346,10 +472,10 @@ class Run:
             if self.facts.review_rounds >= lim["prReviewRounds"]:
                 return
             ids = tuple(sorted(str(f.get("id")) for f in block))
-            if ids in seen:
+            if ids in self.reviewed_sets:
                 self.facts.review_stalled = True
                 return
-            seen.add(ids)
+            self.reviewed_sets.add(ids)
             self.facts.review_rounds += 1
             if not self.fix(issue, block, f"PR review of {head[:10]}", True, extra, base_failed):
                 return
@@ -364,7 +490,9 @@ class Run:
             if not self.commit_checked(f"Issue #{self.number}: address Qodo findings {', '.join(ids)}\n\n"
                                        f"Implemented-By: Codex ({self.cfg['agent']['model']})\n"):
                 return
-            work.push(self.workdir, self.cfg["remote"], self.branch)
+            self.save_resume("publish", previous=head)
+            work.push(self.workdir, self.cfg["remote"], self.branch, expected_head=head)
+            self.save_resume("review")
             self.gh.comment(self.pr["number"], f"Factory checks for `{self.facts.head}`\n\n{self.facts.report()}",
                             pull_request=True)
             if self.facts.disagreements:
@@ -436,15 +564,22 @@ class Run:
         title = f"Issue #{self.number}: {issue['title']}"
         if not self.commit_checked(f"{title}\n\nImplemented-By: Codex ({cfg['agent']['model']})\n"):
             return
+        body = self.pr_body(issue, plan)
+        if self.facts.head:
+            self.save_resume("publish", title=title, body=body)
         work.push(self.workdir, cfg["remote"], self.branch)
         # The PR poller skips issue branches until finish() adds the hand-off label on READY.
-        self.pr = self.gh.create_pr(self.branch, cfg["base"], title, self.pr_body(issue, plan))
+        self.pr = self.gh.create_pr(self.branch, cfg["base"], title, body)
         self.record["pr"] = self.pr["url"]
+        if self.facts.head:
+            self.save_resume("review")
         self.ev.add("pr", url=self.pr["url"], head=self.facts.head)
         self.pr_loop(issue, extra, base_failed)
 
     def finish(self) -> int:
-        if not self.pr and self.facts.head and not self.dry:
+        if self.retry_error:
+            return 1
+        if not self.resume_data and not self.pr and self.facts.head and not self.dry:
             # The PR may exist even if create_pr() raised after `gh pr create`; find it so it gets a label.
             try:
                 self.pr = self.gh.open_pr(self.branch)
@@ -455,12 +590,26 @@ class Run:
                 self.facts.stopped_by = self.facts.stopped_by or "the PR was opened but the run lost track of it"
         if self.pr:
             try:
-                remote_head = (self.gh.open_pr(self.branch) or {}).get("headRefOid")
-                if remote_head and remote_head != self.facts.head:
+                remote = (self.gh.publication_pr(self.branch, self.cfg["base"], self.pr["number"])
+                          if self.resume_data else self.gh.open_pr(self.branch))
+                remote_head = (remote or {}).get("headRefOid")
+                if self.resume_data and remote_head is None:
+                    self.facts.stopped_by = self.facts.stopped_by or "the final PR head could not be verified"
+                    self.pr = None
+                elif remote_head and remote_head != self.facts.head:
                     self.facts.stopped_by = self.facts.stopped_by or "the PR head moved outside the factory"
+                    if self.resume_data:
+                        self.pr = None
             except Exception as e:
                 self.gh.errors.append(f"look up PR for {self.branch}: {e}")
+                if self.resume_data and NETWORK_FAILURE.search(str(e)):
+                    if self.resume_data["phase"] != "publish":
+                        self.save_resume("finish")
+                    self.defer(str(e))
+                    return 1
                 self.facts.stopped_by = self.facts.stopped_by or "the final PR head could not be verified"
+                if self.resume_data:
+                    self.pr = None
         v = judge(self.facts)
         self.record.update({"finished": time.strftime("%Y%m%d-%H%M%S"), "verdict": v.verdict,
                             "reasons": v.reasons, "forHuman": v.for_human, "facts": asdict(self.facts),
@@ -470,29 +619,37 @@ class Run:
         out = runs / f"{self.number}-{self.stamp}.json"
         L = self.cfg["labels"]
         if not self.dry:
+            if self.resume_data:
+                self.save_resume("finish")
             lines = [f"### Factory verdict: **{v.verdict}**", ""] + [f"- {r}" for r in v.reasons]
             if v.for_human:
                 lines += ["", "For a person to decide (informational findings):"] + [f"- {x}" for x in v.for_human]
             if self.pr:
                 lines += ["", f"PR: {self.pr['url']}"]
             lines += ["", self.facts.report(), "", f"Run record: `{out.name}`"]
-            self.gh.comment(self.number, "\n".join(lines))
+            if not self.replaying_finish:
+                self.gh.comment(self.number, "\n".join(lines))
             done = v.verdict == "READY"
             remove = [L["working"], L["trigger"]] if self.remove_trigger else [L["working"]]
-            self.gh.relabel(self.number, [L["done"] if done else L["help"]], remove)
-            if self.pr:
+            label_error = self.gh.relabel(self.number, [L["done"] if done else L["help"]], remove)
+            if self.pr and (not self.resume_data or not label_error):
                 # READY hands the PR to the poller; anything else stays with a person.
                 if done:
-                    err = self.gh.relabel(self.pr["number"], [L["handoff"]], [])
-                    if err:
+                    label_error = self.gh.relabel(self.pr["number"], [L["handoff"]], [])
+                    if label_error and not self.resume_data:
                         # The poller skips issue branches without the label, so a person must hand it over.
                         self.gh.relabel(self.pr["number"], [L["help"]], [])
                         self.gh.comment(self.pr["number"],
-                                        f"### Factory could not hand this PR to the poller\n\n{err}\n\n"
+                                        f"### Factory could not hand this PR to the poller\n\n{label_error}\n\n"
                                         f"Add `{L['handoff']}` and remove `{L['help']}` to let the poller review and merge it.",
                                         pull_request=True)
                 else:
-                    self.gh.relabel(self.pr["number"], [L["help"]], [])
+                    label_error = self.gh.relabel(self.pr["number"], [L["help"]], [])
+            if self.resume_data:
+                if label_error and NETWORK_FAILURE.search(label_error):
+                    self.defer(label_error)
+                else:
+                    self.resume_path.unlink(missing_ok=True)
         self.record["githubErrors"] = self.gh.errors
         out.write_text(json.dumps(self.record, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"verdict {v.verdict}: {out}")
@@ -517,32 +674,54 @@ def next_ticket(gh: GitHub, cfg: dict) -> int | None:
 
 def process_ticket(a: argparse.Namespace, cfg: dict) -> int:
     gh = GitHub(cfg["repo"])
+    resumes = Path(cfg["home"]) / "resume"
     if a.next and not a.issue:
         if not cfg.get("autoClaimIssues", False):
             return 0
-        a.issue = next_ticket(gh, cfg)
+        saved = [] if a.dry else sorted(p for p in resumes.glob("*.json") if p.stem.isdecimal())
+        a.issue = int(saved[0].stem) if saved else next_ticket(gh, cfg)
         if not a.issue:
             return 0
     if not a.issue:
         print("pass --issue N, or --next to take the oldest claimable ready-for-agent ticket")
         return 2
     issue = gh.issue(a.issue)
+    checkpoint = resumes / f"{a.issue}.json"
     if issue.get("state", "OPEN") != "OPEN":
+        if not a.dry:
+            checkpoint.unlink(missing_ok=True)
         print(f"issue #{a.issue} is {issue['state'].lower()}; nothing to do")
         return 0
-    if not a.dry and cfg["labels"]["trigger"] not in issue["labels"]:
+    recovering = not a.dry and checkpoint.is_file()
+    if not a.dry and not recovering and cfg["labels"]["trigger"] not in issue["labels"]:
         # Claimed by another run (or never queued): starting again would only mark it for a person.
         print(f"issue #{a.issue} has no {cfg['labels']['trigger']} label; nothing to do")
         return 0
     run = Run(cfg, issue["number"], a.dry)
+    saved = None
+    if recovering:
+        try:
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            if not isinstance(saved, dict) or not saved:
+                raise ValueError("expected a saved run object")
+        except (OSError, ValueError) as e:
+            quarantine = checkpoint.with_suffix(f".{run.stamp}.invalid")
+            checkpoint.replace(quarantine)
+            run.ev.add("resume-stopped", issue=run.number, reason=str(e), saved=str(quarantine))
+            return 1
     try:
-        run.go(issue)
+        if saved:
+            if not run.resume(issue, saved):
+                return 0
+        else:
+            run.go(issue)
     except Exception as e:  # the ticket must never stay stuck in agent-working
-        run.facts.stopped_by = f"the run failed: {e}"
+        if run.resume_data and (isinstance(e, PublicationPending) or NETWORK_FAILURE.search(str(e))):
+            run.defer(str(e))
+        else:
+            run.facts.stopped_by = f"the run failed: {e}"
         run.ev.add("error", trace=traceback.format_exc()[-3000:])
-    finally:
-        code = run.finish()
-    return code
+    return run.finish()
 
 
 def main() -> int:

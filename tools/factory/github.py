@@ -13,6 +13,10 @@ from verdict import CIFacts, CIRun
 PR_MERGE_FIELDS = "body,headRefOid,baseRefName,baseRefOid,changedFiles,state,isDraft,isCrossRepository,labels,mergeable"
 
 
+class PublicationPending(RuntimeError):
+    """GitHub accepted a write but its new state is not visible yet."""
+
+
 @dataclass(frozen=True)
 class ChangedFile:
     filename: str
@@ -79,12 +83,33 @@ class GitHub:
                             "--json", "number,url,headRefOid"])
         return items[0] if items else None
 
+    def publication_pr(self, branch: str, base: str, number: int | None) -> dict | None:
+        """Find the original PR, including a closed one that must not be recreated."""
+        fields = "number,url,state,isDraft,headRefName,headRefOid,headRepository,baseRefName,labels"
+        if number is None:
+            rows = self._json(["pr", "list", "--state", "all", "--head", branch, "--json", fields])
+        else:
+            rows = [self._json(["pr", "view", str(number), "--json", fields])]
+        matches = [row for row in rows if row["headRefName"] == branch and
+                   (row["headRepository"] or {}).get("nameWithOwner", "").casefold() == self.repo.casefold()]
+        opened = [row for row in matches if row["state"] == "OPEN"]
+        matches = opened or matches
+        if len(matches) > 1 or (number is not None and (not matches or matches[0]["number"] != number)):
+            raise RuntimeError("cannot uniquely identify the previously published PR")
+        if not matches:
+            return None
+        pr = matches[0]
+        if pr["baseRefName"] != base or pr["state"] != "OPEN" or pr["isDraft"]:
+            raise RuntimeError("the previously published PR is closed, a draft, or targets a different branch")
+        pr["labels"] = [label["name"] for label in pr["labels"]]
+        return pr
+
     def create_pr(self, branch: str, base: str, title: str, body: str) -> dict:
         must(["gh", "pr", "create", "-R", self.repo, "--head", branch, "--base", base,
               "--title", title, "--body-file", "-"], stdin=body)
         pr = self.open_pr(branch)
         if not pr:
-            raise RuntimeError("the PR was created but cannot be found")
+            raise PublicationPending("the PR was created but cannot be found yet")
         return pr
 
     def edit_pr_body(self, number: int, body: str) -> None:

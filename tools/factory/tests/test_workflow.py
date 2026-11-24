@@ -173,6 +173,105 @@ class IssueWorkflowTest(TempFactory):
         self.assertEqual(judge.call_args.args[0].stopped_by, "the PR was opened but the run lost track of it")
         self.assertEqual(run.gh.relabel.call_args_list[-1], call(9, ["agent-needs-help"], []))
 
+    def stage_lost_publication(self):
+        run = self.make_run()
+        run.facts.head = run.facts.checks_sha = HEAD
+        run.record["base"] = HEAD
+        run.record["extraChecks"] = {"run": [], "rejected": [], "alreadyRun": []}
+        run.save_resume("publish", title="Existing title", body="Existing body")
+        return run
+
+    def recover_existing_pr(self, checkpoint, pr, labels=None):
+        other = self.make_run()
+        other.gh.publication_pr.return_value = pr
+        with (patch("work.ensure"), patch("work.dirty", return_value=False),
+              patch("work.git", return_value=other.branch),
+              patch("work.checkout"), patch("work.head", return_value=HEAD),
+              patch.object(other, "pr_loop") as review):
+            other.resume({**ISSUE, "labels": labels or ["agent-working"]}, checkpoint)
+        return other, review
+
+    def test_network_loss_after_creation_resumes_existing_checked_head(self):
+        saved = self.stage_lost_publication()
+        saved.defer("TLS handshake timeout")
+        other, review = self.recover_existing_pr(
+            json.loads(saved.resume_path.read_text()), {**PR, "headRefName": saved.branch, "labels": []})
+        self.assertEqual(other.facts.checks_sha, HEAD)
+        self.assertEqual(other.pr["number"], PR["number"])
+        review.assert_called_once()
+        other.gh.create_pr.assert_not_called()
+        saved.gh.relabel.assert_not_called()
+
+    def test_changed_remote_head_cannot_reuse_old_check_evidence(self):
+        saved = self.stage_lost_publication()
+        checkpoint = json.loads(saved.resume_path.read_text())
+        with self.assertRaisesRegex(RuntimeError, "head changed"):
+            self.recover_existing_pr(checkpoint, {**PR, "headRefOid": "b" * 40, "labels": []})
+
+    def test_ready_resume_retries_label_without_running_agent(self):
+        saved = self.stage_lost_publication()
+        saved.pr = PR
+        saved.facts.review_sha = HEAD
+        saved.facts.review_status = "completed"
+        saved.facts.ci_state = "success"
+        saved.save_resume("finish")
+        other, review = self.recover_existing_pr(
+            json.loads(saved.resume_path.read_text()), {**PR, "labels": []})
+        review.assert_not_called()
+        other.gh.relabel.return_value = None
+        self.assertEqual(other.finish(), 0)
+        self.assertFalse(saved.resume_path.exists())
+        other.gh.comment.assert_not_called()
+        self.assertIn(call(PR["number"], ["factory-handoff"], []), other.gh.relabel.call_args_list)
+
+    def test_poll_resumes_working_issue_before_looking_for_new_tickets(self):
+        self.stage_lost_publication()
+        gh = Mock()
+        gh.issue.return_value = {**ISSUE, "number": 7, "labels": ["agent-working"]}
+        with (patch("run.GitHub", return_value=gh), patch.object(Run, "resume") as resume,
+              patch.object(Run, "finish", return_value=0)):
+            args = issue_runner.argparse.Namespace(issue=None, next=True, dry=False)
+            self.assertEqual(issue_runner.process_ticket(args, self.cfg), 0)
+        resume.assert_called_once()
+        gh.tickets.assert_not_called()
+
+    def test_poll_recovers_from_live_create_lookup_failure(self):
+        gh = Mock(errors=[])
+        gh.issue.side_effect = [{**ISSUE, "number": 7}, {**ISSUE, "number": 7, "labels": ["agent-working"]}]
+        gh.open_pr.return_value = None
+        gh.relabel.return_value = None
+        gh.create_pr.side_effect = RuntimeError("gh pr list --state failed: TLS handshake timeout")
+        gh.publication_pr.return_value = {**PR, "labels": []}
+
+        def commit_checked(run, message):
+            run.facts.head = run.facts.checks_sha = HEAD
+            return True
+
+        def complete_review(run, issue, extra, base_failed):
+            run.facts.review_status = "completed"
+            run.facts.review_sha = HEAD
+            run.facts.ci_state = "success"
+
+        with (patch("run.GitHub", return_value=gh), patch("work.ensure"),
+              patch("work.prepare", return_value=HEAD), patch("work.head", return_value=HEAD),
+              patch("work.git", return_value="agent/issue-7"), patch("work.dirty", return_value=False),
+              patch("checks.base_results", return_value=[]), patch.object(Run, "plan", return_value="") as plan,
+              patch.object(Run, "implement", return_value=True) as implement,
+              patch.object(Run, "local_review", return_value=True) as local,
+              patch.object(Run, "commit_checked", autospec=True, side_effect=commit_checked),
+              patch("work.push") as push,
+              patch.object(Run, "pr_loop", autospec=True, side_effect=complete_review) as review_loop):
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=7, next=False, dry=False), self.cfg), 1)
+            self.assertTrue((self.root / "resume/7.json").exists())
+            gh.relabel.assert_called_once_with(7, ["agent-working"], ["ready-for-agent"])
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg), 0)
+        for stage in (plan, implement, local, push, gh.create_pr, review_loop):
+            stage.assert_called_once()
+        self.assertIn(call(7, ["factory-handoff"], []), gh.relabel.call_args_list)
+        self.assertFalse((self.root / "resume/7.json").exists())
+
     def test_rejected_plan_check_stops_before_implementation(self):
         run = self.make_run()
         run.gh.relabel.return_value = None

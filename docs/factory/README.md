@@ -127,7 +127,11 @@ Tier: full
 
 ## Issue 模式
 
-Issue 定时任务独立运行 `run.py --next`（`config.json` 的 `autoClaimIssues`，默认开）：按创建时间取最早一张打了 `ready-for-agent`、没有 `agent-working` / `agent-needs-help` / 跳过标签、且 `agent/issue-N` 分支上没有打开的 PR 的 issue，与 `run.py --issue N` 一样处理；锁被占用时这一轮不认领。认领时移除 `ready-for-agent`，所以一张工单只会被自动认领一次；结论不是 READY 时要人移除 `agent-needs-help` 并重新加 `ready-for-agent` 才会再跑。也可以手动运行 `run.py --issue N` 指定工单。已关闭或没有 `ready-for-agent` 的 issue 直接跳过（`--dry` 只看 G0，不受此限）。Issue 模式的分支名以 `agent/issue-` 开头（`config.json` 的 `issueBranchPrefix`），PR 轮询默认跳过这类 PR，避免两边同时修同一个 PR 或在结论出来前合并；没有标签就是安全状态，所以加标签失败、PR 查找失败都不会让轮询提前接手。结论为 READY 时工厂加 `factory-handoff`，交给 PR 轮询按合并条件处理；加不上就加 `agent-needs-help` 并在 PR 上说明由人补加。其他结论加 `agent-needs-help`，由人处理。`gh pr create` 之后查找 PR 失败时，`finish()` 再按分支找一次，找到就照样贴标签。Codex 在实现或修复期间退出失败或超时，当场停下，保存本地补丁并列出路径。
+Issue 定时任务独立运行 `run.py --next`（`config.json` 的 `autoClaimIssues`，默认开）。先接回保存的发布或交接步骤，再按创建时间领取最早的可开工工单。新工单须有 `ready-for-agent`，没有 `agent-working`、`agent-needs-help` 或跳过标签，且 `agent/issue-N` 分支上没有打开的 PR。认领时移除 `ready-for-agent`。锁被占用时这一轮跳过。也可以运行 `run.py --issue N` 指定工单，`--dry` 只看 G0。
+
+检查通过的提交在推送前写入 `~/.keynes-factory/resume/<编号>.json`，其中保留工单、分支、提交、检查结果和 PR 信息。遇到 GitHub 连接超时等临时故障，下次轮询从保存的步骤继续。已创建 PR 时，核对来源仓库、分支、目标和提交后，在原 PR 上接着读 Qodo 和 CI。未完成的交接只重试标签操作。分支被别人更新或 PR 已关闭时停止自动接续。恢复时运行的工单附加检查仍按现有白名单校验。
+
+PR 轮询只接手有 `factory-handoff` 的 Issue PR，避免两个任务同时修同一个 PR。Issue 结论为 READY 时才加交接标签，后续由 PR 轮询按合并条件处理。需要人处理的结论加 `agent-needs-help`。Codex 在实现或修复期间退出失败或超时时保存本地补丁，并在运行记录中列出路径。
 
 ```mermaid
 flowchart TD
