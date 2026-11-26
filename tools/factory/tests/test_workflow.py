@@ -213,6 +213,7 @@ class IssueWorkflowTest(TempFactory):
         saved.pr = PR
         saved.facts.review_sha = HEAD
         saved.facts.review_status = "completed"
+        saved.facts.review_complete = True
         saved.facts.ci_state = "success"
         saved.save_resume("finish")
         other, review = self.recover_existing_pr(
@@ -250,6 +251,7 @@ class IssueWorkflowTest(TempFactory):
         def complete_review(run, issue, extra, base_failed):
             run.facts.review_status = "completed"
             run.facts.review_sha = HEAD
+            run.facts.review_complete = True
             run.facts.ci_state = "success"
 
         with (patch("run.GitHub", return_value=gh), patch("work.ensure"),
