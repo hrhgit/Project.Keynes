@@ -28,6 +28,7 @@ STATIC_GUARDS = (
     "check_module_api.py", "check_skill_mirrors.py", "check_doc_links.py", "check_module_map.py",
     "world_ext_bindings.py", "check_world_ext_bindings.py", "check_script_native_access.py",
     "test_architecture_guards.py", "test_regression_evidence.py", "test_runtime_load_consistency.py",
+    "test_publish_daily_results.py", "test_daily_results_publish_head.py",
 )
 TESTS = (
     "tests/ui/era_advancement_panel_test.gd",
