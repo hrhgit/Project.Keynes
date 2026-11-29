@@ -925,11 +925,16 @@ python3 tools/ci/check_doc_links.py</pre>
   const DOMAINS = ["CLIMATE", "COUNTRY", "ECONOMY", "EFFECT", "EVENTS", "IDEOLOGY", "MODIFIER", "TRIGGER_INPUT"];
   const EXPECTED_SEED = 20260727;
   const EXPECTED_DAYS = [1, 2, 3, 4, 5, 6, 7, 8];
+  const MAX_RESULT_AGE_HOURS = 36;
+  const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/;
+  const FULL_SHA = /^[0-9a-f]{40}$/;
 
   const banner = document.getElementById("replay-banner");
   const titleEl = document.getElementById("replay-title");
   const detailEl = document.getElementById("replay-detail");
   const rowsEl = document.getElementById("hash-rows");
+  let activeController = null;
+  let requestSeq = 0;
 
   function setStatus(kind, title, detail) {
     banner.className = "status-banner" + (kind ? " " + kind : "");
@@ -941,9 +946,22 @@ python3 tools/ci/check_doc_links.py</pre>
     return String(v == null ? "" : v);
   }
 
-  function formatAge(iso) {
+  function parseFreshTimestampMs(iso) {
+    if (typeof iso !== "string" || !UTC_TIMESTAMP.test(iso)) {
+      throw new Error("generated_at must be an ISO 8601 UTC timestamp: " + escapeText(iso));
+    }
     const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return "Invalid timestamp";
+    if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== iso.slice(0, 19)) {
+      throw new Error("Invalid generated_at timestamp: " + escapeText(iso));
+    }
+    const ageHours = (Date.now() - ms) / 3600000;
+    if (ageHours < 0 || ageHours >= MAX_RESULT_AGE_HOURS) {
+      throw new Error("Stale or future-dated generated_at (" + ageHours.toFixed(2) + " hr old; must be >= 0 and < " + MAX_RESULT_AGE_HOURS + " hr)");
+    }
+    return ms;
+  }
+
+  function formatAgeFromMs(ms) {
     const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
     if (mins < 60) return mins + " min ago";
     const hrs = (mins / 60).toFixed(1);
@@ -993,27 +1011,47 @@ python3 tools/ci/check_doc_links.py</pre>
   }
 
   async function loadAndVerify() {
+    const seq = ++requestSeq;
+    if (activeController) activeController.abort();
+    const controller = new AbortController();
+    activeController = controller;
+
     setStatus("", "Verifying daily-results.json…", "Fetching payload and checking SHA-256 checksum.");
     try {
-      const res = await fetch("daily-results.json", { cache: "no-store" });
+      const res = await fetch("daily-results.json", { cache: "no-store", signal: controller.signal });
+      if (seq !== requestSeq) return;
       if (!res.ok) throw new Error("HTTP " + res.status + " fetching daily-results.json");
       const data = await res.json();
+      if (seq !== requestSeq) return;
 
-      if (!data || typeof data !== "object") throw new Error("Payload is not a JSON object");
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Payload is not a JSON object");
       if (typeof data.label !== "string" || !data.label.startsWith("NONPRODUCTION")) {
         throw new Error("label must start with NONPRODUCTION");
       }
       if (data.schema !== 1) throw new Error("Unexpected schema: " + escapeText(data.schema));
       if (data.seed !== EXPECTED_SEED) throw new Error("Unexpected seed: " + escapeText(data.seed));
+      if (data.days_requested !== EXPECTED_DAYS.length) {
+        throw new Error("Unexpected days_requested: " + escapeText(data.days_requested));
+      }
       if (data.identical !== true) throw new Error("Golden replay reported identical=" + escapeText(data.identical));
       if (!Number.isInteger(data.runs) || data.runs < 2) throw new Error("runs must be >= 2");
+      if (typeof data.commit !== "string" || !FULL_SHA.test(data.commit)) {
+        throw new Error("Invalid commit SHA: " + escapeText(data.commit));
+      }
+      const generatedMs = parseFreshTimestampMs(data.generated_at);
+
       if (!Array.isArray(data.days) || data.days.length !== EXPECTED_DAYS.length) {
         throw new Error("Expected " + EXPECTED_DAYS.length + " days");
       }
       for (let i = 0; i < EXPECTED_DAYS.length; i++) {
         const r = data.days[i];
-        if (!r || r.day !== EXPECTED_DAYS[i] || !r.domain_hashes) {
+        if (!r || typeof r !== "object" || Array.isArray(r) || r.day !== EXPECTED_DAYS[i] ||
+            !r.domain_hashes || typeof r.domain_hashes !== "object" || Array.isArray(r.domain_hashes)) {
           throw new Error("Days out of order or missing at index " + i);
+        }
+        const keys = Object.keys(r.domain_hashes).sort();
+        if (keys.length !== DOMAINS.length || keys.some((k, idx) => k !== DOMAINS[idx])) {
+          throw new Error("Day " + r.day + " domains mismatch: got " + keys.join(", "));
         }
         for (const dom of DOMAINS) {
           if (typeof r.domain_hashes[dom] !== "string" || !/^[0-9]+$/.test(r.domain_hashes[dom])) {
@@ -1025,35 +1063,32 @@ python3 tools/ci/check_doc_links.py</pre>
         }
       }
 
-      // Populate summary grid
+      const canonical = JSON.stringify(canonicalizeDays(data.days));
+      const computed = await sha256Hex(canonical);
+      if (seq !== requestSeq) return;
+
+      // Populate summary grid and table after all validation checks
       const commitEl = document.getElementById("m-commit");
-      const shortSha = typeof data.commit === "string" ? data.commit.slice(0, 9) : "invalid";
-      if (typeof data.commit === "string" && /^[0-9a-f]{40}$/.test(data.commit)) {
-        commitEl.textContent = "";
-        const a = document.createElement("a");
-        a.href = "https://github.com/hrhgit/Project.Keynes/commit/" + data.commit;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = shortSha;
-        commitEl.appendChild(a);
-        document.getElementById("m-commit-meta").textContent = "Verified full 40-char Git SHA";
-      } else {
-        commitEl.textContent = shortSha;
-        document.getElementById("m-commit-meta").textContent = "Unexpected commit format";
-      }
+      const shortSha = data.commit.slice(0, 9);
+      commitEl.textContent = "";
+      const a = document.createElement("a");
+      a.href = "https://github.com/hrhgit/Project.Keynes/commit/" + data.commit;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = shortSha;
+      commitEl.appendChild(a);
+      document.getElementById("m-commit-meta").textContent = "Valid 40-char SHA (master parity checked by Checkly)";
 
       document.getElementById("m-time").textContent = escapeText(data.generated_at);
-      document.getElementById("m-age").textContent = formatAge(data.generated_at);
+      document.getElementById("m-age").textContent = formatAgeFromMs(generatedMs);
       document.getElementById("m-seed").textContent = "seed " + data.seed;
       document.getElementById("m-scope").textContent = data.days_requested + " days · 8 domains · 40×28 map";
       document.getElementById("m-godot").textContent = escapeText(data.godot_version).split(".official")[0];
-      document.getElementById("m-identical").textContent = data.identical ? "identical (" + data.runs + " runs)" : "MISMATCH";
+      document.getElementById("m-identical").textContent = "identical (" + data.runs + " runs)";
       document.getElementById("m-label").textContent = "NONPRODUCTION payload";
 
       renderRows(data.days);
 
-      const canonical = JSON.stringify(canonicalizeDays(data.days));
-      const computed = await sha256Hex(canonical);
       const shaEl = document.getElementById("m-sha");
       const shaMeta = document.getElementById("m-sha-status");
       if (computed === null) {
@@ -1073,8 +1108,10 @@ python3 tools/ci/check_doc_links.py</pre>
       shaEl.textContent = computed.slice(0, 16) + "…";
       shaMeta.textContent = "SHA-256 verified in browser";
       setStatus("pass", "PASS — 2 identical runs verified (SHA-256 match)",
-        "Commit " + shortSha + " · " + data.days_requested + " days × 8 domains verified against days_sha256.");
+        "Commit " + shortSha + " · " + data.days_requested + " days × 8 domains verified; Checkly verifies master parity.");
     } catch (err) {
+      if (err && err.name === "AbortError") return;
+      if (seq !== requestSeq) return;
       rowsEl.textContent = "";
       const tr = document.createElement("tr");
       const td = document.createElement("td");
