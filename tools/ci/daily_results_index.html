@@ -948,17 +948,23 @@ python3 tools/ci/check_doc_links.py</pre>
   }
 
   function resolveReferenceClock(res) {
+    const browserMs = Date.now();
     const dateHdr = res && res.headers ? res.headers.get("date") : null;
     if (dateHdr) {
       const serverMs = Date.parse(dateHdr);
       if (Number.isFinite(serverMs)) {
-        return { ms: serverMs, source: "server clock" };
+        const ageHdr = res.headers.get("age");
+        const ageSec = ageHdr && /^\d+$/.test(ageHdr.trim()) ? Number(ageHdr.trim()) : 0;
+        const effectiveServerMs = serverMs + ageSec * 1000;
+        if (effectiveServerMs > browserMs) {
+          return { ms: effectiveServerMs, source: "server clock" };
+        }
       }
     }
-    return { ms: Date.now(), source: "browser clock" };
+    return { ms: browserMs, source: "browser clock" };
   }
 
-  function parseFreshTimestampMs(iso, referenceMs) {
+  function parseTimestampMs(iso) {
     if (typeof iso !== "string" || !UTC_TIMESTAMP.test(iso)) {
       throw new Error("generated_at must be an ISO 8601 UTC timestamp: " + escapeText(iso));
     }
@@ -966,16 +972,15 @@ python3 tools/ci/check_doc_links.py</pre>
     if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== iso.slice(0, 19)) {
       throw new Error("Invalid generated_at timestamp: " + escapeText(iso));
     }
-    const ageMs = referenceMs - ms;
-    const ageHours = ageMs / 3600000;
-    if (ageMs < -MAX_FUTURE_SKEW_MINUTES * 60000 || ageHours >= MAX_RESULT_AGE_HOURS) {
-      throw new Error("Stale or future-dated generated_at (" + ageHours.toFixed(2) + " hr old; must be within " + MAX_FUTURE_SKEW_MINUTES + " min skew and < " + MAX_RESULT_AGE_HOURS + " hr)");
-    }
     return ms;
   }
 
   function formatAgeFromMs(ms, referenceMs, clockSource) {
     const diffMs = referenceMs - ms;
+    if (diffMs < 0) {
+      const aheadMin = (Math.abs(diffMs) / 60000).toFixed(1);
+      return aheadMin + " min ahead of " + clockSource;
+    }
     if (diffMs <= 60000) return "just now (" + clockSource + ")";
     const mins = Math.round(diffMs / 60000);
     if (mins < 60) return mins + " min ago (" + clockSource + ")";
@@ -1033,7 +1038,11 @@ python3 tools/ci/check_doc_links.py</pre>
 
     setStatus("", "Verifying daily-results.json…", "Fetching payload and checking SHA-256 checksum.");
     try {
-      const res = await fetch("daily-results.json", { cache: "no-store", signal: controller.signal });
+      const res = await fetch("daily-results.json", {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+        signal: controller.signal,
+      });
       if (seq !== requestSeq) return;
       if (!res.ok) throw new Error("HTTP " + res.status + " fetching daily-results.json");
       const data = await res.json();
@@ -1054,7 +1063,7 @@ python3 tools/ci/check_doc_links.py</pre>
         throw new Error("Invalid commit SHA: " + escapeText(data.commit));
       }
       const refClock = resolveReferenceClock(res);
-      const generatedMs = parseFreshTimestampMs(data.generated_at, refClock.ms);
+      const generatedMs = parseTimestampMs(data.generated_at);
 
       if (!Array.isArray(data.days) || data.days.length !== EXPECTED_DAYS.length) {
         throw new Error("Expected " + EXPECTED_DAYS.length + " days");
@@ -1123,6 +1132,22 @@ python3 tools/ci/check_doc_links.py</pre>
 
       shaEl.textContent = computed.slice(0, 16) + "…";
       shaMeta.textContent = "SHA-256 verified in browser";
+
+      const ageMs = refClock.ms - generatedMs;
+      const ageHours = ageMs / 3600000;
+      if (ageHours >= MAX_RESULT_AGE_HOURS) {
+        throw new Error("Stale generated_at (" + ageHours.toFixed(2) + " hr old; must be < " + MAX_RESULT_AGE_HOURS + " hr)");
+      }
+      if (ageMs < -MAX_FUTURE_SKEW_MINUTES * 60000) {
+        throw new Error("Future-dated generated_at (" + (Math.abs(ageMs) / 60000).toFixed(1) + " min ahead of " + refClock.source + ")");
+      }
+      if (ageMs < 0) {
+        const aheadMin = (Math.abs(ageMs) / 60000).toFixed(1);
+        setStatus("warn", "WARN — Hashes verified; timestamp slightly ahead of clock",
+          "Commit " + shortSha + " · generated_at is " + aheadMin + " min ahead of " + refClock.source + "; Checkly requires age >= 0.");
+        return;
+      }
+
       setStatus("pass", "PASS — 2 identical runs verified (SHA-256 match)",
         "Commit " + shortSha + " · " + data.days_requested + " days × 8 domains verified; Checkly verifies master parity.");
     } catch (err) {
