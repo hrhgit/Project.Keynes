@@ -1,0 +1,30 @@
+Keynes daily results are complete, deterministic and current
+
+Status:         passing
+Location:       us-east-1
+Response time:  1.89s
+Started:        2026-11-29 04:12:55 UTC
+Stopped:        2026-11-29 04:12:58 UTC
+Attempts:       1
+Result type:    FINAL
+ID:             01a22581-830f-776d-81b5-6aaf870ed60d
+
+MULTI-STEP RESULT
+Runtime:        2026.04
+
+JOB LOG
+  DEBUG Starting job
+  DEBUG Creating runtime version 2026.04 using Node.js 24
+  DEBUG Running Playwright test script
+  INFO Running 1 test using 1 worker
+  INFO [1/1] [chromium] › test.spec.js › Keynes daily results are complete, deterministic and current
+  INFO 1 passed (1.9s)
+  DEBUG Run finished
+  DEBUG Uploading log file
+
+ASSETS
+  1 screenshot(s)
+  Use --output json to get asset URLs
+
+  Back to check:  checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e
+  Back to list:   checkly checks list

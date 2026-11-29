@@ -1,0 +1,31 @@
+diff -r -x n <repo>/monitoring/checkly/checkly.config.ts <drill>/checkly.config.ts
+4,5c4,5
+<   projectName: 'Project.Keynes NONPRODUCTION daily results',
+<   logicalId: 'keynes-nonproduction-daily-results',
+---
+>   projectName: 'DRILL Project.Keynes alert test (temporary)',
+>   logicalId: 'keynes-daily-results-alert-drill',
+diff -r -x n <repo>/monitoring/checkly/daily-results.check.ts <drill>/daily-results.check.ts
+10c10
+< const alerts = new EmailAlertChannel('keynes-daily-results-email', {
+---
+> const alerts = new EmailAlertChannel('keynes-drill-email', {
+16c16
+< new MultiStepCheck('keynes-daily-results', {
+---
+> new MultiStepCheck('keynes-daily-results-drill', {
+19c19
+<   frequency: Frequency.EVERY_10M,
+---
+>   frequency: Frequency.EVERY_1M,
+Only in <drill>: drill.diff
+diff -r -x n <repo>/monitoring/checkly/monitor-settings.ts <drill>/monitor-settings.ts
+4c4
+< export const CHECK_NAME = 'Keynes daily results are complete, deterministic and current'
+---
+> export const CHECK_NAME = 'DRILL (deliberate failure): Keynes daily results are complete, deterministic and current'
+6c6
+< export const SEED = 20260727
+---
+> export const SEED = 20260728 // DRILL: deliberately wrong
+Only in <repo>/monitoring/checkly: test-results

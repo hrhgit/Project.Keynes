@@ -1,0 +1,34 @@
+Keynes daily results are complete, deterministic and current
+
+Type:       MULTI_STEP
+Status:     passing
+Active:     yes
+Muted:      -
+Frequency:  Every 10m
+Locations:  us-east-1
+Tags:       -
+Source:     code → daily-results.spec.ts
+Group:      -
+Created:    2026-11-29
+ID:         b2490bff-d3bf-4019-abca-d580ca6f165e
+
+STATS (last 24 hours)
+
+  Availability:         100.00%
+  Response Time (avg):  2118.60
+  Response Time (p50):  2087.00
+  Response Time (p95):  2439.00
+  Response Time (p99):  2439.00
+
+RECENT RESULTS
+TIME          LOCATION   STATUS    RESPONSE TIME   RESULT ID
+6m ago        us-east-1  passing   1.89s           01a22581-830f-776d-81b5-6aaf870ed60d
+16m ago       us-east-1  passing   2.44s           01a22578-5b5a-7494-b2f7-35e915d31ec2
+26m ago       us-east-1  passing   1.98s           01a2256f-34d0-714c-97f4-25d179be78d6
+36m ago       us-east-1  passing   2.09s           01a22566-0cdd-703e-9a8e-4c1d441481de
+46m ago       us-east-1  passing   2.20s           01a2255c-e858-716d-b354-101674064846
+
+  View result:    checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --result 01a22581-830f-776d-81b5-6aaf870ed60d
+  Change range:   checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --stats-range last7Days
+  By region:      checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --group-by location
+  Back to list:   checkly checks list

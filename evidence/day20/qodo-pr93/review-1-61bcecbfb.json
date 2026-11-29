@@ -1,0 +1,186 @@
+{
+  "pr_url": "https://github.com/hrhgit/Project.Keynes/pull/93",
+  "git_provider": null,
+  "finding_count": 5,
+  "review_session": {
+    "run_id": 2207384,
+    "status": "completed",
+    "commit_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+    "started_at": "2026-11-29T02:17:35.467885Z",
+    "git_provider": "github",
+    "review_complete": true
+  },
+  "findings": [
+    {
+      "attribution_status": "pending",
+      "title": "Valid daily results fail the checksum check",
+      "description": "`build_daily_results()` hashes JSON with alphabetically sorted row keys, while the Checkly spec rebuilds each row with `day` first before hashing it. Every successfully published result therefore has a checksum different from the one the hosted check computes, even when both replays match.",
+      "id": "959a1d35-aeb2-4f9f-a926-8bc5e4ac4bf5",
+      "action_level": "action_required",
+      "category": "Correctness",
+      "git_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+      "evidence": {
+        "citations": [
+          {
+            "source_type": "pr_branch_file",
+            "source": "tools/ci/publish_daily_results.py[58-66]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/daily-results.spec.ts[80-94]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "tools/ci/test_publish_daily_results.py[34-45]"
+          }
+        ]
+      },
+      "location": {
+        "file_path": "tools/ci/publish_daily_results.py",
+        "start_line": 61,
+        "end_line": 61,
+        "side": "right"
+      }
+    },
+    {
+      "attribution_status": "pending",
+      "title": "Architecture guard fails on every pull request",
+      "description": "`check_module_map.py` checks the new `docs/cpp-dots-runtime/`, `tools/country_ai_tune/`, and project `.tres` references against the repository root, but the `architecture-guards` sparse checkout omits those paths. On pull requests, files present in a full checkout are absent on the runner, so the guard reports violations and fails the static-guards step.",
+      "id": "ecba859e-dd14-43c8-9fbf-270cd5ae4bbe",
+      "action_level": "action_required",
+      "category": "Correctness",
+      "git_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+      "evidence": {
+        "citations": [
+          {
+            "source_type": "pr_branch_file",
+            "source": ".github/workflows/runtime-checks.yml[18-34]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": ".github/workflows/runtime-checks.yml[38-50]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "tools/ci/check_module_map.py[49-65]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "docs/architecture/module-map.md[23-23]"
+          },
+          {
+            "source_type": "pr_knowledge",
+            "source": "7"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "tools/ci/check_module_map.py[53-65]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "docs/architecture/module-map.md[57-58]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": ".github/workflows/runtime-checks.yml[18-50]"
+          }
+        ]
+      },
+      "location": {
+        "file_path": "docs/architecture/module-map.md",
+        "start_line": 57,
+        "end_line": 58,
+        "side": "right"
+      }
+    },
+    {
+      "attribution_status": "pending",
+      "title": "Pushing older local commits raises false alerts",
+      "description": "The master-mismatch grace window is measured from `commit.committer.date` from the GitHub API. That is the git committer timestamp written when the commit was made locally, not when it reached master. A push or fast-forward of a commit made more than 90 minutes earlier fails the check immediately, before the Pages workflow has even started, and the alert email is sent although nothing is broken.",
+      "id": "7a1e16ce-4273-4773-a44e-e64f4c28f1dc",
+      "action_level": "remediation_recommended",
+      "category": "Correctness",
+      "git_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+      "evidence": {
+        "citations": [
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/daily-results.spec.ts[105-120]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": ".github/workflows/daily-results-pages.yml[3-8]"
+          }
+        ]
+      },
+      "location": {
+        "file_path": "monitoring/checkly/daily-results.spec.ts",
+        "start_line": 113,
+        "end_line": 118,
+        "side": "right"
+      }
+    },
+    {
+      "attribution_status": "pending",
+      "title": "Commit bursts publish late or out of order",
+      "description": "`queue: max` with `cancel-in-progress: false` makes every queued master push run a full gdext build, Godot import and two replays for its own, by then outdated, commit, one at a time, instead of letting the newest run replace the pending one. GitHub documents that queue order is not guaranteed, so an older commit's deploy can land after a newer one and leave Pages on an outdated commit. A burst of pushes also pushes the latest commit's publication past the monitor's 90-minute grace window and causes false alerts.",
+      "id": "ad5e9086-1da8-494b-909f-9b7ca5263da8",
+      "action_level": "remediation_recommended",
+      "category": "Reliability",
+      "git_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+      "evidence": {
+        "citations": [
+          {
+            "source_type": "web_page",
+            "source": "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/daily-results.spec.ts[105-120]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/monitor-settings.ts[10-10]"
+          }
+        ]
+      },
+      "location": {
+        "file_path": ".github/workflows/daily-results-pages.yml",
+        "start_line": 15,
+        "end_line": 17,
+        "side": "right"
+      }
+    },
+    {
+      "attribution_status": "pending",
+      "title": "GitHub rate limits can trigger false alerts",
+      "description": "`MASTER_COMMIT_URL` calls `api.github.com` without authentication from Checkly's shared `us-east-1` runners. GitHub allows unauthenticated callers 60 requests per hour per IP, and those IPs are shared with other Checkly customers. When that limit is hit, `getJson` fails the check on the 403 status and the alert email fires although the published results are fine.",
+      "id": "bac022d5-d5ca-4456-bac0-1d781ee1b805",
+      "action_level": "remediation_recommended",
+      "category": "Reliability",
+      "git_sha": "61bcecbfbb0bb95f24aec1f17515815fdb6092ad",
+      "evidence": {
+        "citations": [
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/daily-results.spec.ts[40-48]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/daily-results.spec.ts[105-111]"
+          },
+          {
+            "source_type": "pr_branch_file",
+            "source": "monitoring/checkly/README.md[46-46]"
+          }
+        ]
+      },
+      "location": {
+        "file_path": "monitoring/checkly/monitor-settings.ts",
+        "start_line": 2,
+        "end_line": 2,
+        "side": "right"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+DRILL (deliberate failure): Keynes daily results are complete, deterministic and current
+
+Type:       MULTI_STEP
+Status:     passing
+RECENT RESULTS
+TIME          LOCATION   STATUS    RESPONSE TIME   RESULT ID
+5s ago        us-east-1  passing   1.79s           01a22578-bd7c-7341-ac1f-b45b9912a84e
+1m ago        us-east-1  passing   1.95s           01a22577-d3a4-71ce-8d6a-91ac10ee8905
+2m ago        us-east-1  passing   2.50s           01a22576-ebf3-721f-b576-e5d0d910213a
+3m ago        us-east-1  failing   2.39s           01a22575-fea5-76ef-8274-e5e439fc54db
+4m ago        us-east-1  failing   2.07s           01a22575-13b2-754b-9adc-8e7d228d39a0
+5m ago        us-east-1  failing   1.77s           01a22574-2aa5-761b-9e24-bfd016facea3
+
+[exited with code 0]

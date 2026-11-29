@@ -1,0 +1,74 @@
+Sun Nov 29 03:37:36 UTC 2026
+DRILL (deliberate failure): Keynes daily results are complete, deterministic and current
+
+Type:       MULTI_STEP
+Status:     failing
+Active:     yes
+Muted:      -
+Frequency:  Every 1m
+Locations:  us-east-1
+Tags:       -
+Source:     code → daily-results.spec.ts
+Group:      -
+Created:    2026-11-29
+ID:         ae90c303-b137-43ec-848c-c11aebaa54fa
+
+STATS (last 24 hours)
+
+  Availability:         0.00%
+  Response Time (avg):  1854.11
+  Response Time (p50):  1806.00
+  Response Time (p95):  2156.00
+  Response Time (p99):  2156.00
+
+ERROR GROUPS
+ERROR                                                       FIRST SEEN    LAST SEEN     RCA   ERROR GROUP ID
+Error: seed must be 20260728. Received 20260727. expect(r…  8m ago        13s ago       Yes   2c274b32-c6b0-4d11-af3e-a216358c6300
+
+RECENT RESULTS
+TIME          LOCATION   STATUS    RESPONSE TIME   RESULT ID
+16s ago       us-east-1  failing   1.92s           01a22560-f1da-71be-8585-a68926753306
+1m ago        us-east-1  failing   1.81s           01a22560-0830-7231-9db3-ba2b3070ebf5
+2m ago        us-east-1  failing   1.90s           01a2255f-1d1b-76f8-b5e3-661689d133e7
+3m ago        us-east-1  failing   2.16s           01a2255e-331e-761a-8810-41ff6f77ff0a
+4m ago        us-east-1  failing   1.71s           01a2255d-47dd-721b-9991-c55b79fc6db8
+5m ago        us-east-1  failing   1.59s           01a2255c-5e43-74c3-90fa-290fc4494878
+6m ago        us-east-1  failing   1.76s           01a2255b-736f-717b-80be-d07b24d9e612
+7m ago        us-east-1  failing   1.70s           01a2255a-88dc-73df-a62a-d593c433727b
+8m ago        us-east-1  failing   2.14s           01a22559-9cdb-70b0-b29e-8c2f9375da14
+
+  View error:     checkly checks get ae90c303-b137-43ec-848c-c11aebaa54fa --error-group 2c274b32-c6b0-4d11-af3e-a216358c6300
+  View result:    checkly checks get ae90c303-b137-43ec-848c-c11aebaa54fa --result 01a22560-f1da-71be-8585-a68926753306
+  Change range:   checkly checks get ae90c303-b137-43ec-848c-c11aebaa54fa --stats-range last7Days
+  By region:      checkly checks get ae90c303-b137-43ec-848c-c11aebaa54fa --group-by location
+  Back to list:   checkly checks list
+Keynes daily results are complete, deterministic and current
+
+Type:       MULTI_STEP
+Status:     passing
+Active:     yes
+Muted:      -
+Frequency:  Every 10m
+Locations:  us-east-1
+Tags:       -
+Source:     code → daily-results.spec.ts
+Group:      -
+Created:    2026-11-29
+ID:         b2490bff-d3bf-4019-abca-d580ca6f165e
+
+STATS (last 24 hours)
+
+  Availability:         100.00%
+  Response Time (avg):  2199.00
+  Response Time (p50):  2199.00
+  Response Time (p95):  2199.00
+  Response Time (p99):  2199.00
+
+RECENT RESULTS
+TIME          LOCATION   STATUS    RESPONSE TIME   RESULT ID
+4m ago        us-east-1  passing   2.20s           01a2255c-e858-716d-b354-101674064846
+
+  View result:    checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --result 01a2255c-e858-716d-b354-101674064846
+  Change range:   checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --stats-range last7Days
+  By region:      checkly checks get b2490bff-d3bf-4019-abca-d580ca6f165e --group-by location
+  Back to list:   checkly checks list
