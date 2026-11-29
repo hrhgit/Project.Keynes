@@ -107,6 +107,44 @@ class DailyResultsTests(unittest.TestCase):
                 publisher.publish(site, Path(temp) / "logs", "godot", import_project=False)
             self.assertEqual("old results", (site / "daily-results.json").read_text())
 
+    def test_loads_shipped_index_html_template(self):
+        html = publisher.load_index_html()
+        self.assertIn("daily-results.json", html)
+        self.assertIn("NONPRODUCTION", html)
+
+    def test_refuses_missing_empty_or_invalid_index_template(self):
+        with TemporaryDirectory() as temp:
+            tmp = Path(temp)
+            missing = tmp / "missing.html"
+            with self.assertRaisesRegex(ValueError, "missing"):
+                publisher.load_index_html(missing)
+            empty = tmp / "empty.html"
+            empty.write_text("   \n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "empty"):
+                publisher.load_index_html(empty)
+            invalid = tmp / "invalid.html"
+            invalid.write_text("<html><body>no doctype or payload link</body></html>", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not a valid daily-results page"):
+                publisher.load_index_html(invalid)
+
+    def test_publish_writes_both_json_and_index_html_on_success(self):
+        def write_candidate(command, *, cwd, check):
+            Path(command[command.index("--write-candidate") + 1]).write_text(
+                json.dumps(golden_candidate()), encoding="utf-8")
+
+        with (TemporaryDirectory() as temp,
+              patch.object(publisher, "built_commit", return_value=COMMIT),
+              patch.object(publisher.subprocess, "check_output", return_value=VERSION + "\n"),
+              patch.object(publisher.subprocess, "run", side_effect=write_candidate)):
+            site = Path(temp) / "site"
+            logs = Path(temp) / "logs"
+            with patch("sys.argv", ["publish_daily_results.py", "--site", str(site), "--log-dir", str(logs)]):
+                self.assertEqual(0, publisher.main())
+            self.assertEqual(publisher.load_index_html(), (site / "index.html").read_text(encoding="utf-8"))
+            published = json.loads((site / "daily-results.json").read_text(encoding="utf-8"))
+            self.assertEqual(COMMIT, published["commit"])
+            self.assertIs(published["identical"], True)
+
 
 if __name__ == "__main__":
     unittest.main()

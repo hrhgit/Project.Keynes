@@ -20,14 +20,20 @@ SEED = 20260727
 DAYS = list(range(1, 9))
 RUNS = 2
 DOMAINS = {"CLIMATE", "TRIGGER_INPUT", "IDEOLOGY", "EFFECT", "MODIFIER", "ECONOMY", "EVENTS", "COUNTRY"}
-INDEX = """<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<title>NONPRODUCTION — Project.Keynes daily results</title>
-<h1>NONPRODUCTION — Project.Keynes daily results</h1>
-<p><a href="daily-results.json">Fixed-seed daily replay results (JSON)</a></p>
-</html>
-"""
+INDEX_TEMPLATE = Path(__file__).resolve().with_name("daily_results_index.html")
+
+
+def load_index_html(template: Path = INDEX_TEMPLATE) -> str:
+    """Read and validate the static Pages dashboard HTML template."""
+    if not template.is_file():
+        raise ValueError(f"index HTML template missing: {template}")
+    html = template.read_text(encoding="utf-8")
+    if not html.strip():
+        raise ValueError(f"index HTML template is empty: {template}")
+    lowered = html.lower()
+    if "<!doctype html>" not in lowered or "<html" not in lowered or "daily-results.json" not in html:
+        raise ValueError(f"index HTML template is not a valid daily-results page: {template}")
+    return html
 
 
 def digit_hash(value, field: str) -> str:
@@ -78,6 +84,7 @@ def built_commit() -> str:
 def publish(site: Path, logs: Path, godot: str, *, import_project: bool) -> None:
     if site.exists() or site.is_symlink():
         raise ValueError(f"site already exists; use a fresh output directory: {site}")
+    index_html = load_index_html()
     commit = built_commit()
     version = subprocess.check_output([godot, "--version"], cwd=ROOT, text=True).strip()
     if not version:
@@ -99,7 +106,7 @@ def publish(site: Path, logs: Path, godot: str, *, import_project: bool) -> None
         staged = Path(work) / "site"
         staged.mkdir()
         (staged / "daily-results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-        (staged / "index.html").write_text(INDEX, encoding="utf-8")
+        (staged / "index.html").write_text(index_html, encoding="utf-8")
         staged.rename(site)
     print(f"Published {len(DAYS)} days from {RUNS} identical runs at {commit}: {site}")
 

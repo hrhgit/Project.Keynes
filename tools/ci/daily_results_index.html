@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fafafa">
+<link rel="icon" href="data:,">
+<title>Project.Keynes — Software Factory &amp; NONPRODUCTION Daily Replay</title>
+<script>
+(() => {
+  let mode = "system";
+  try { mode = localStorage.getItem("keynes-theme") || "system"; } catch {}
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => {
+    const theme = mode === "system" ? (mq.matches ? "dark" : "light") : mode;
+    document.documentElement.dataset.theme = theme;
+    const mc = document.querySelector('meta[name="theme-color"]');
+    if (mc) mc.content = theme === "dark" ? "#0b0b0c" : "#fafafa";
+  };
+  mq.addEventListener("change", () => mode === "system" && apply());
+  window.setTheme = (next) => {
+    mode = next;
+    try {
+      if (next === "system") localStorage.removeItem("keynes-theme");
+      else localStorage.setItem("keynes-theme", next);
+    } catch {}
+    apply();
+  };
+  window.getTheme = () => document.documentElement.dataset.theme || "light";
+  apply();
+})();
+</script>
+<style>
+:root {
+  --canvas: #fafafa;
+  --canvas-2: #f1f1f2;
+  --surface: #ffffff;
+  --code: #f4f4f5;
+  --ink: #111112;
+  --ink-2: #4a4a50;
+  --ink-3: #6b6b73;
+  --line: #e4e4e7;
+  --action: #111112;
+  --on-action: #fafafa;
+  --ok-ink: #15803d;
+  --ok-bg: #f0fdf4;
+  --ok-line: #bbf7d0;
+  --err-ink: #b91c1c;
+  --err-bg: #fef2f2;
+  --err-line: #fecaca;
+  --warn-ink: #92400e;
+  --warn-bg: #fffbeb;
+  --warn-line: #fde68a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 12px 40px -12px rgba(0, 0, 0, .12);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0b0b0c;
+  --canvas-2: #121214;
+  --surface: #161618;
+  --code: #151517;
+  --ink: #f2f2f3;
+  --ink-2: #b3b3ba;
+  --ink-3: #8a8a93;
+  --line: #26262a;
+  --action: #f2f2f3;
+  --on-action: #0b0b0c;
+  --ok-ink: #4ade80;
+  --ok-bg: #052e16;
+  --ok-line: #14532d;
+  --err-ink: #f87171;
+  --err-bg: #2a0b0b;
+  --err-line: #7f1d1d;
+  --warn-ink: #fbbf24;
+  --warn-bg: #271b05;
+  --warn-line: #78350f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 40px -12px rgba(0, 0, 0, .55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #0b0b0c;
+    --canvas-2: #121214;
+    --surface: #161618;
+    --code: #151517;
+    --ink: #f2f2f3;
+    --ink-2: #b3b3ba;
+    --ink-3: #8a8a93;
+    --line: #26262a;
+    --action: #f2f2f3;
+    --on-action: #0b0b0c;
+    --ok-ink: #4ade80;
+    --ok-bg: #052e16;
+    --ok-line: #14532d;
+    --err-ink: #f87171;
+    --err-bg: #2a0b0b;
+    --err-line: #7f1d1d;
+    --warn-ink: #fbbf24;
+    --warn-bg: #271b05;
+    --warn-line: #78350f;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 40px -12px rgba(0, 0, 0, .55);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--ink);
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  transition: opacity .15s ease, text-decoration-color .15s ease;
+}
+
+a:hover { text-decoration-color: var(--ink); }
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 24px;
+  min-width: 0;
+}
+
+.grid-3 > div, .split > *, .status-left > div {
+  min-width: 0;
+}
+
+/* Sticky nav */
+nav.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 60px;
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: border-color .2s ease;
+}
+
+nav.topbar.scrolled { border-bottom-color: var(--line); }
+
+.nav-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.badge-mono {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-3);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font-size: 14px;
+}
+
+.nav-links a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.nav-links a:hover { color: var(--ink); }
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease;
+}
+
+.icon-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--action);
+  color: var(--on-action);
+  border: 1px solid var(--action);
+  font-size: 14.5px;
+  font-weight: 560;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity .15s ease, transform .15s ease;
+}
+
+.btn:hover { opacity: .88; }
+.btn:active { transform: translateY(1px); }
+
+.btn.sm {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.btn.ghost {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.btn.ghost:hover {
+  opacity: 1;
+  border-color: var(--ink-3);
+}
+
+/* Hero */
+header.hero {
+  padding: 72px 0 36px;
+}
+
+.eyebrow {
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+h1 {
+  font-size: clamp(38px, 5.4vw, 58px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  margin: 0 0 18px;
+  max-width: 18ch;
+}
+
+h1 span, h2 span { color: var(--ink-3); }
+
+h2 {
+  font-size: clamp(28px, 3.8vw, 40px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 680;
+  margin: 0 0 14px;
+}
+
+.lede {
+  font-size: 18.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  max-width: 58ch;
+  margin: 0 0 28px;
+}
+
+.sub {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  max-width: 56ch;
+  margin: 0 0 32px;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.disclosure {
+  font-size: 13.5px;
+  color: var(--ink-3);
+  border-left: 2px solid var(--line);
+  padding-left: 12px;
+  max-width: 68ch;
+  margin: 0;
+}
+
+/* Sections */
+section.block {
+  padding-top: 84px;
+}
+
+/* Status banner */
+.status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  margin-bottom: 18px;
+}
+
+.status-banner.pass {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+}
+
+.status-banner.fail {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+}
+
+.status-banner.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+
+.status-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.status-banner.pass .status-dot { background: var(--ok-ink); }
+.status-banner.fail .status-dot { background: var(--err-ink); }
+.status-banner.warn .status-dot { background: var(--warn-ink); }
+
+.status-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.status-banner.pass .status-title { color: var(--ok-ink); }
+.status-banner.fail .status-title { color: var(--err-ink); }
+.status-banner.warn .status-title { color: var(--warn-ink); }
+
+.status-detail {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+/* 1px separated grid */
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.grid-3 > div {
+  background: var(--surface);
+  padding: 22px 22px 24px;
+}
+
+.cell-k {
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--ink-3);
+  margin: 0 0 6px;
+}
+
+.cell-v {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin: 0 0 4px;
+  word-break: break-word;
+}
+
+.cell-v.mono {
+  font-family: var(--mono);
+  font-size: 15.5px;
+}
+
+.cell-m {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin: 0;
+}
+
+/* Tables */
+.table-wrap {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.table th, .table td {
+  text-align: left;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table tr:last-child td { border-bottom: 0; }
+
+.table th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: var(--canvas-2);
+}
+
+.table td.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.table td:first-child {
+  font-weight: 620;
+  color: var(--ink);
+}
+
+/* Split visuals */
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.fig {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  transition: transform .18s ease, border-color .18s ease;
+}
+
+.fig:hover {
+  transform: translateY(-1px);
+  border-color: var(--ink-3);
+}
+
+.fig img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 520px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--canvas-2);
+}
+
+.fig figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* Command bar & pre */
+.install {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 8px 8px 16px;
+  max-width: 680px;
+  margin-bottom: 16px;
+}
+
+.install code {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.install code::before {
+  content: "$ ";
+  color: var(--ink-3);
+}
+
+.copy-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.copy-btn:hover { border-color: var(--ink-3); }
+
+pre {
+  background: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-x: auto;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* Submissions 2-col table / doc links */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 13px;
+  text-decoration: none;
+}
+
+.chip:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+footer {
+  margin-top: 88px;
+  border-top: 1px solid var(--line);
+  padding: 28px 0 44px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .nav-links { display: none; }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .split { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .wrap { padding: 0 16px; }
+  .brand .badge-mono { display: none; }
+  .nav-actions { gap: 6px; }
+  .icon-btn, .btn.sm { padding: 0 10px; font-size: 12.5px; }
+  header.hero { padding: 48px 0 24px; }
+  section.block { padding-top: 64px; }
+  .grid-3 { grid-template-columns: 1fr; }
+  footer { margin-top: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<nav class="topbar" id="topbar">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <span>Project.Keynes</span>
+      <span class="badge-mono">NONPRODUCTION</span>
+    </a>
+    <div class="nav-links">
+      <a href="#replay">Live Replay</a>
+      <a href="#factory">Factory</a>
+      <a href="#verify">Verify</a>
+      <a href="#submissions">Submissions</a>
+    </div>
+    <div class="nav-actions">
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle color theme">Theme</button>
+      <a class="btn sm" href="https://github.com/hrhgit/Project.Keynes" target="_blank" rel="noopener">GitHub Repo ↗</a>
+    </div>
+  </div>
+</nav>
+
+<main id="top" class="wrap">
+  <header class="hero">
+    <p class="eyebrow">Qodo Software Factory Hackathon 2026 · Live Determinism Monitor</p>
+    <h1>Deterministic simulation, <span>verified by an autonomous factory.</span></h1>
+    <p class="lede">
+      Project.Keynes is a Godot 4.6 + C++ GDExtension hex-world economy and civilization simulation migrating daily computation onto a background executor. Every push to <code>master</code> and daily schedule runs a fixed-seed replay twice on Linux CI, publishes 8-domain hashes here, and is checked every 10 minutes by Checkly.
+    </p>
+    <div class="cta-row">
+      <a class="btn" href="https://github.com/hrhgit/Project.Keynes" target="_blank" rel="noopener">Explore Repository ↗</a>
+      <a class="btn ghost" href="daily-results.json">Raw daily-results.json</a>
+      <a class="btn ghost" href="https://github.com/hrhgit/Project.Keynes/tree/hackathon/evidence" target="_blank" rel="noopener">Evidence Branch ↗</a>
+    </div>
+    <p class="disclosure">
+      Pre-existing project (since Aug 2026) with collaborator <a href="https://github.com/HkingAuditore/Project.Keynes" target="_blank" rel="noopener">HkingAuditore</a>, who agreed to its use here. Only <code>hrhgit</code>'s and the factory's commits count; the Software Factory, performance tooling, and synthetic monitoring were built during the Nov 2026 hackathon.
+    </p>
+  </header>
+
+  <section class="block" id="replay">
+    <p class="eyebrow">Live Replay Verification</p>
+    <h2>Same seed, two runs, <span>byte-identical hashes.</span></h2>
+    <p class="sub">
+      This page fetches <code>./daily-results.json</code> live and recomputes the canonical SHA-256 checksum over all 8 simulated days and 8 domains directly in your browser.
+    </p>
+
+    <div class="status-banner" id="replay-banner" role="status" aria-live="polite">
+      <div class="status-left">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div>
+          <div class="status-title" id="replay-title">Loading daily-results.json…</div>
+          <div class="status-detail" id="replay-detail">Fetching latest published replay artifact.</div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="refresh-btn">Re-verify</button>
+    </div>
+
+    <div class="grid-3" id="replay-summary">
+      <div>
+        <p class="cell-k">Published Commit</p>
+        <p class="cell-v mono" id="m-commit">—</p>
+        <p class="cell-m" id="m-commit-meta">Awaiting payload</p>
+      </div>
+      <div>
+        <p class="cell-k">Generated (UTC)</p>
+        <p class="cell-v mono" id="m-time">—</p>
+        <p class="cell-m" id="m-age">—</p>
+      </div>
+      <div>
+        <p class="cell-k">Seed &amp; Replay Scope</p>
+        <p class="cell-v mono" id="m-seed">—</p>
+        <p class="cell-m" id="m-scope">—</p>
+      </div>
+      <div>
+        <p class="cell-k">Godot Engine</p>
+        <p class="cell-v mono" id="m-godot">—</p>
+        <p class="cell-m">Headless Linux x86_64 CI</p>
+      </div>
+      <div>
+        <p class="cell-k">Days SHA-256</p>
+        <p class="cell-v mono" id="m-sha">—</p>
+        <p class="cell-m" id="m-sha-status">Browser verification pending</p>
+      </div>
+      <div>
+        <p class="cell-k">Determinism Gate</p>
+        <p class="cell-v mono" id="m-identical">—</p>
+        <p class="cell-m" id="m-label">—</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table" aria-label="Daily 8-domain determinism hashes">
+        <thead>
+          <tr>
+            <th>Day</th>
+            <th>CLIMATE</th>
+            <th>COUNTRY</th>
+            <th>ECONOMY</th>
+            <th>EFFECT</th>
+            <th>EVENTS</th>
+            <th>IDEOLOGY</th>
+            <th>MODIFIER</th>
+            <th>TRIGGER_INPUT</th>
+            <th>WHOLE_ECONOMY</th>
+          </tr>
+        </thead>
+        <tbody id="hash-rows">
+          <tr><td colspan="10" style="color:var(--ink-3);font-weight:400;">Loading daily domain hashes…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="factory">
+    <p class="eyebrow">How The Factory Runs</p>
+    <h2>Two automated lanes, <span>code-enforced gates.</span></h2>
+    <p class="sub">
+      Independent Issue and PR pollers run every 10 minutes on macOS, enforce static guards and Debug/Release C++ rebuilds, inject all 14 Qodo review rules into code-writing prompts, and merge only when <code>verdict.py</code> computes <code>READY</code> from facts.
+    </p>
+
+    <div class="grid-3">
+      <div>
+        <p class="cell-k">Fork Delivery</p>
+        <p class="cell-v">56+ Merged PRs</p>
+        <p class="cell-m">Automated conflict, review, and merge gates</p>
+      </div>
+      <div>
+        <p class="cell-k">Factory Tests</p>
+        <p class="cell-v">245 Unit Tests</p>
+        <p class="cell-m">AST-checked gate refusal cases included</p>
+      </div>
+      <div>
+        <p class="cell-k">Perf Tooling</p>
+        <p class="cell-v">107 Unit Tests</p>
+        <p class="cell-m">Correctness-first throughput comparison</p>
+      </div>
+      <div>
+        <p class="cell-k">Rule Coverage</p>
+        <p class="cell-v">14 / 34 Rules</p>
+        <p class="cell-m">14 active Qodo rules across 34 mapped rules</p>
+      </div>
+      <div>
+        <p class="cell-k">Static CI Guards</p>
+        <p class="cell-v">21 Guards &amp; Suites</p>
+        <p class="cell-m">Ratchets, contracts, ASan/UBSan C++ tests</p>
+      </div>
+      <div>
+        <p class="cell-k">Synthetic Monitor</p>
+        <p class="cell-v">10 Min Checkly</p>
+        <p class="cell-m">Hashes, freshness, and Git smart-HTTP master</p>
+      </div>
+    </div>
+
+    <div class="split">
+      <figure class="fig">
+        <a href="https://github.com/hrhgit/Project.Keynes/raw/86252fcdd2c647e8c3e2ca07fbca833ea48e4d3d/evidence/day16/factory-diagram.png" target="_blank" rel="noopener">
+          <img src="https://github.com/hrhgit/Project.Keynes/raw/86252fcdd2c647e8c3e2ca07fbca833ea48e4d3d/evidence/day16/factory-diagram.png" alt="Project.Keynes Software Factory ticket-to-main architecture diagram">
+        </a>
+        <figcaption>Ticket-to-main factory pipeline with G0 validation, static guards, Qodo review/approval workflow, <code>tools/factory/**</code> guard, and Arnica scan.</figcaption>
+      </figure>
+      <figure class="fig">
+        <a href="https://github.com/hrhgit/Project.Keynes/raw/6a89f1163a3a33df2f131d1cde83529ff7dcf4ca/evidence/screenshots/keynes-01-overview.png" target="_blank" rel="noopener">
+          <img src="https://github.com/hrhgit/Project.Keynes/raw/6a89f1163a3a33df2f131d1cde83529ff7dcf4ca/evidence/screenshots/keynes-01-overview.png" alt="Project.Keynes in-game map overview">
+        </a>
+        <figcaption>Project.Keynes in-game render (seed 20260718, Year 3): hex terrain, settlement, rivers, rain, and fog of war.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" id="verify">
+    <p class="eyebrow">Reproduce Without Godot</p>
+    <h2>Run the factory suites <span>in any Python 3.12 shell.</span></h2>
+    <p class="sub">
+      Evaluating the factory logic, gate refusal registry, performance analyzer, and doc-link ratchets requires only Python 3.12+ and no Godot binary.
+    </p>
+    <div class="install">
+      <code id="quick-cmd">python3 -m unittest discover -s tools/factory/tests -v</code>
+      <button type="button" class="copy-btn" id="copy-btn">Copy</button>
+    </div>
+    <pre>git clone https://github.com/hrhgit/Project.Keynes.git
+cd Project.Keynes
+python3 -m unittest discover -s tools/factory/tests -v
+python3 -m unittest discover -s tools/perf/tests -v
+python3 -m unittest discover -s tools/map_authoring/tests -v
+python3 tools/ci/check_doc_links.py</pre>
+    <div class="chips">
+      <a class="chip" href="https://github.com/hrhgit/Project.Keynes/blob/master/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a>
+      <a class="chip" href="https://github.com/hrhgit/Project.Keynes/blob/master/docs/factory/README.md" target="_blank" rel="noopener">Factory Spec</a>
+      <a class="chip" href="https://github.com/hrhgit/Project.Keynes/blob/master/docs/factory/quality-gate.md" target="_blank" rel="noopener">Quality Gate</a>
+      <a class="chip" href="https://github.com/hrhgit/Project.Keynes/blob/master/docs/factory/rule-coverage.md" target="_blank" rel="noopener">34-Rule Map</a>
+      <a class="chip" href="https://github.com/hrhgit/Project.Keynes/tree/master/monitoring/checkly" target="_blank" rel="noopener">Checkly Monitor</a>
+    </div>
+  </section>
+
+  <section class="block" id="submissions">
+    <p class="eyebrow">Daily Submissions (Days 1–20)</p>
+    <h2>Twenty consecutive days, <span>every claim linked to evidence.</span></h2>
+    <p class="sub">
+      Each row links directly to the official GitHub Discussion submission in <code>qodo-hackathon/software-factory-hackathon</code>.
+    </p>
+    <div class="table-wrap">
+      <table class="table" aria-label="Daily Hackathon Submissions">
+        <thead>
+          <tr>
+            <th>Day</th>
+            <th>Challenge</th>
+            <th>Key Deliverable</th>
+            <th>Submission</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Day 1</td><td>Your factory's first delivery</td><td>Mobile render speed-up + PR #7 (9 blocking Qodo findings fixed)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/2#discussioncomment-19725613" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 2</td><td>Your factory, your rules</td><td><code>AGENTS.md</code> + "Load must not decide results" + 13 Qodo rules</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/4#discussioncomment-19728558" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 3</td><td>Connect your factory to the backlog</td><td><code>ticket.py</code> G0 gate via <code>gh</code> CLI across 4 issues (#25–#29)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/5#discussioncomment-19728560" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 4</td><td>Automate your factory's first job</td><td>10-minute <code>launchd</code> poller + base-check diffing (PR #45)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/6#discussioncomment-19731108" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 5</td><td>Make your factory self-improve</td><td>158-finding audit → Rule 6 + AST gate-refusal registry (PR #46)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/7#discussioncomment-19810637" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 6</td><td>Ask your codebase before you build</td><td>Codebase Wisdom backlog audit correcting Issue #42 Part A</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/8#discussioncomment-19810689" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 7</td><td>Close the feedback loop</td><td>3-round automated Review Resolver loop on PR #7 (9/9 fixed)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/9#discussioncomment-19787469" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 8</td><td>Review before you commit</td><td>Local Qodo timeout diagnosis + pre-commit Codex review (PR #48)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/10#discussioncomment-19814454" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 9</td><td>Set up quality gates</td><td>Executable <code>quality-gate.md</code> ↔ <code>verdict.py</code> sync tests (PR #49)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/11#discussioncomment-19819940" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 10</td><td>Factory with verification</td><td>End-to-end verification flowchart + Issue #65 → PR #71 merge</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/12#discussioncomment-19877457" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 11</td><td>Make the reviewer yours</td><td>Controlled replay PR #77 vs #78 testing custom instructions</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/13#discussioncomment-19878100" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 12</td><td>Give your factory the full picture</td><td>Ticket-context A/B (PR #79 vs #80) + <code>review_complete</code> gate (PR #81)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/14#discussioncomment-19878564" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 13</td><td>Teach your factory a new skill</td><td><code>project-keynes-perf-change-check</code> skill catching recorder bug</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/15#discussioncomment-19880288" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 14</td><td>Turn your quality gate into a workflow</td><td><code>Qodo approved</code> label + <code>tools/factory/**</code> guard (PR #87 vs #89)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/16#discussioncomment-19888177" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 15</td><td>Show your factory</td><td>10-post X thread walkthrough + factory diagram &amp; in-game renders</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/17#discussioncomment-19992766" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 16</td><td>Scan your repo with Arnica</td><td>Full Arnica scan + C++ loader CWE-469 false-positive verification</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/18#discussioncomment-19913485" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 17</td><td>What did your agent decide?</td><td>Agent Session Review proving unplanned PR #85 check stopped 54% false gain</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/19#discussioncomment-19913486" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 18</td><td>Turn a red build into useful feedback</td><td><code>/checks</code> deprecation documented + 3-tree local repro of PR #75 fix</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/20#discussioncomment-19915766" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 19</td><td>What is your factory learning?</td><td>69-finding audit + lint vs prompt experiment → 14 rules injected (PR #90)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/21#discussioncomment-19919202" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+          <tr><td>Day 20</td><td>Monitor your factory's output</td><td>Checkly MultiStep monitor + failure/recovery drill on this Pages payload (PR #93)</td><td><a href="https://github.com/qodo-hackathon/software-factory-hackathon/discussions/22#discussioncomment-19991681" target="_blank" rel="noopener">Discussion ↗</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>NONPRODUCTION — Project.Keynes fixed-seed replay &amp; factory status page</span>
+    <span>
+      <a href="https://github.com/hrhgit/Project.Keynes" target="_blank" rel="noopener">hrhgit/Project.Keynes</a> ·
+      <a href="https://github.com/HkingAuditore/Project.Keynes" target="_blank" rel="noopener">Upstream</a> ·
+      <a href="daily-results.json">daily-results.json</a>
+    </span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const topbar = document.getElementById("topbar");
+  const onScroll = () => topbar.classList.toggle("scrolled", window.scrollY > 4);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  const toggle = document.getElementById("theme-toggle");
+  const syncLabel = () => {
+    toggle.textContent = window.getTheme() === "dark" ? "Light mode" : "Dark mode";
+  };
+  toggle.addEventListener("click", () => {
+    window.setTheme(window.getTheme() === "dark" ? "light" : "dark");
+    syncLabel();
+  });
+  syncLabel();
+
+  const copyBtn = document.getElementById("copy-btn");
+  const quickCmd = document.getElementById("quick-cmd");
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(quickCmd.textContent);
+      copyBtn.textContent = "Copied";
+      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1600);
+    } catch {
+      copyBtn.textContent = "Copy failed";
+      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1600);
+    }
+  });
+
+  const DOMAINS = ["CLIMATE", "COUNTRY", "ECONOMY", "EFFECT", "EVENTS", "IDEOLOGY", "MODIFIER", "TRIGGER_INPUT"];
+  const EXPECTED_SEED = 20260727;
+  const EXPECTED_DAYS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  const banner = document.getElementById("replay-banner");
+  const titleEl = document.getElementById("replay-title");
+  const detailEl = document.getElementById("replay-detail");
+  const rowsEl = document.getElementById("hash-rows");
+
+  function setStatus(kind, title, detail) {
+    banner.className = "status-banner" + (kind ? " " + kind : "");
+    titleEl.textContent = title;
+    detailEl.textContent = detail;
+  }
+
+  function escapeText(v) {
+    return String(v == null ? "" : v);
+  }
+
+  function formatAge(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return "Invalid timestamp";
+    const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (mins < 60) return mins + " min ago";
+    const hrs = (mins / 60).toFixed(1);
+    return hrs + " hr ago";
+  }
+
+  function canonicalizeDays(days) {
+    return days.map((row) => {
+      const sortedDomains = {};
+      for (const k of DOMAINS) {
+        sortedDomains[k] = row.domain_hashes[k];
+      }
+      return {
+        day: row.day,
+        domain_hashes: sortedDomains,
+        whole_economy_hash: row.whole_economy_hash,
+      };
+    });
+  }
+
+  async function sha256Hex(text) {
+    if (!globalThis.crypto || !crypto.subtle) return null;
+    const buf = new TextEncoder().encode(text);
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function renderRows(days) {
+    rowsEl.textContent = "";
+    for (const row of days) {
+      const tr = document.createElement("tr");
+      const dayTd = document.createElement("td");
+      dayTd.textContent = "Day " + row.day;
+      tr.appendChild(dayTd);
+      for (const dom of DOMAINS) {
+        const td = document.createElement("td");
+        td.className = "mono";
+        td.textContent = row.domain_hashes[dom];
+        tr.appendChild(td);
+      }
+      const ecoTd = document.createElement("td");
+      ecoTd.className = "mono";
+      ecoTd.textContent = row.whole_economy_hash;
+      tr.appendChild(ecoTd);
+      rowsEl.appendChild(tr);
+    }
+  }
+
+  async function loadAndVerify() {
+    setStatus("", "Verifying daily-results.json…", "Fetching payload and checking SHA-256 checksum.");
+    try {
+      const res = await fetch("daily-results.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status + " fetching daily-results.json");
+      const data = await res.json();
+
+      if (!data || typeof data !== "object") throw new Error("Payload is not a JSON object");
+      if (typeof data.label !== "string" || !data.label.startsWith("NONPRODUCTION")) {
+        throw new Error("label must start with NONPRODUCTION");
+      }
+      if (data.schema !== 1) throw new Error("Unexpected schema: " + escapeText(data.schema));
+      if (data.seed !== EXPECTED_SEED) throw new Error("Unexpected seed: " + escapeText(data.seed));
+      if (data.identical !== true) throw new Error("Golden replay reported identical=" + escapeText(data.identical));
+      if (!Number.isInteger(data.runs) || data.runs < 2) throw new Error("runs must be >= 2");
+      if (!Array.isArray(data.days) || data.days.length !== EXPECTED_DAYS.length) {
+        throw new Error("Expected " + EXPECTED_DAYS.length + " days");
+      }
+      for (let i = 0; i < EXPECTED_DAYS.length; i++) {
+        const r = data.days[i];
+        if (!r || r.day !== EXPECTED_DAYS[i] || !r.domain_hashes) {
+          throw new Error("Days out of order or missing at index " + i);
+        }
+        for (const dom of DOMAINS) {
+          if (typeof r.domain_hashes[dom] !== "string" || !/^[0-9]+$/.test(r.domain_hashes[dom])) {
+            throw new Error("Invalid hash for day " + r.day + " " + dom);
+          }
+        }
+        if (typeof r.whole_economy_hash !== "string" || !/^[0-9]+$/.test(r.whole_economy_hash)) {
+          throw new Error("Invalid whole_economy_hash for day " + r.day);
+        }
+      }
+
+      // Populate summary grid
+      const commitEl = document.getElementById("m-commit");
+      const shortSha = typeof data.commit === "string" ? data.commit.slice(0, 9) : "invalid";
+      if (typeof data.commit === "string" && /^[0-9a-f]{40}$/.test(data.commit)) {
+        commitEl.textContent = "";
+        const a = document.createElement("a");
+        a.href = "https://github.com/hrhgit/Project.Keynes/commit/" + data.commit;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = shortSha;
+        commitEl.appendChild(a);
+        document.getElementById("m-commit-meta").textContent = "Verified full 40-char Git SHA";
+      } else {
+        commitEl.textContent = shortSha;
+        document.getElementById("m-commit-meta").textContent = "Unexpected commit format";
+      }
+
+      document.getElementById("m-time").textContent = escapeText(data.generated_at);
+      document.getElementById("m-age").textContent = formatAge(data.generated_at);
+      document.getElementById("m-seed").textContent = "seed " + data.seed;
+      document.getElementById("m-scope").textContent = data.days_requested + " days · 8 domains · 40×28 map";
+      document.getElementById("m-godot").textContent = escapeText(data.godot_version).split(".official")[0];
+      document.getElementById("m-identical").textContent = data.identical ? "identical (" + data.runs + " runs)" : "MISMATCH";
+      document.getElementById("m-label").textContent = "NONPRODUCTION payload";
+
+      renderRows(data.days);
+
+      const canonical = JSON.stringify(canonicalizeDays(data.days));
+      const computed = await sha256Hex(canonical);
+      const shaEl = document.getElementById("m-sha");
+      const shaMeta = document.getElementById("m-sha-status");
+      if (computed === null) {
+        shaEl.textContent = escapeText(data.days_sha256).slice(0, 16) + "…";
+        shaMeta.textContent = "WebCrypto unavailable in non-secure HTTP context";
+        setStatus("warn", "Schema valid (SHA-256 skipped outside secure context)",
+          "Open over HTTPS or localhost to verify days_sha256 in the browser.");
+        return;
+      }
+
+      if (computed !== data.days_sha256) {
+        shaEl.textContent = computed.slice(0, 16) + "…";
+        shaMeta.textContent = "MISMATCH vs published " + escapeText(data.days_sha256).slice(0, 16) + "…";
+        throw new Error("SHA-256 mismatch: computed " + computed + " != published " + data.days_sha256);
+      }
+
+      shaEl.textContent = computed.slice(0, 16) + "…";
+      shaMeta.textContent = "SHA-256 verified in browser";
+      setStatus("pass", "PASS — 2 identical runs verified (SHA-256 match)",
+        "Commit " + shortSha + " · " + data.days_requested + " days × 8 domains verified against days_sha256.");
+    } catch (err) {
+      rowsEl.textContent = "";
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 10;
+      td.style.color = "var(--err-ink)";
+      td.textContent = "Verification failed: " + (err && err.message ? err.message : String(err));
+      tr.appendChild(td);
+      rowsEl.appendChild(tr);
+      setStatus("fail", "FAIL — Replay verification failed", err && err.message ? err.message : String(err));
+    }
+  }
+
+  document.getElementById("refresh-btn").addEventListener("click", loadAndVerify);
+  loadAndVerify();
+})();
+</script>
+</body>
+</html>
