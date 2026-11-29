@@ -61,6 +61,22 @@ jobs:
       - name: Performance tool tests
         if: success() || failure()
         run: python -m unittest discover -s tools/perf/tests -v
+  daily-results-monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/ci
+            monitoring/checkly
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the pinned monitoring tools and test the wire formats
+        working-directory: monitoring/checkly
+        run: |
+          npm ci
+          python3 test-monitor.py
   authoring-and-thread-lifetime:
     runs-on: ubuntu-latest
     steps:

@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto'
 import { expect, test as base, type APIRequestContext } from '@playwright/test'
+import { fetchMaster } from './git-master.js'
 import {
-  CHECK_NAME, DAILY_RESULTS_URL, DAYS, DOMAINS, MASTER_COMMIT_URL,
-  MASTER_GRACE_MINUTES, MAX_RESULT_AGE_HOURS, MIN_RUNS, SCHEMA, SEED,
+  CHECK_NAME, DAILY_RESULTS_URL, DAYS, DOMAINS, MASTER_REF_URL,
+  MAX_RESULT_AGE_HOURS, MIN_RUNS, SCHEMA, SEED,
 } from './monitor-settings.js'
 
-export type MonitorOptions = { dailyResultsUrl: string, masterCommitUrl: string }
+export type MonitorOptions = { dailyResultsUrl: string, masterRefUrl: string }
 
 const test = base.extend<MonitorOptions>({
   dailyResultsUrl: [DAILY_RESULTS_URL, { option: true }],
-  masterCommitUrl: [MASTER_COMMIT_URL, { option: true }],
+  masterRefUrl: [MASTER_REF_URL, { option: true }],
 })
 
 const SHA = /^[0-9a-f]{40}$/
@@ -56,7 +57,7 @@ async function getJson(request: APIRequestContext, url: string, source: string) 
   }
 }
 
-test(CHECK_NAME, async ({ request, dailyResultsUrl, masterCommitUrl }) => {
+test(CHECK_NAME, async ({ request, dailyResultsUrl, masterRefUrl }) => {
   const page = await test.step('Fetch daily results JSON', () => getJson(request, dailyResultsUrl, 'Pages'))
 
   await test.step('Verify the complete deterministic replay', () => {
@@ -105,17 +106,8 @@ test(CHECK_NAME, async ({ request, dailyResultsUrl, masterCommitUrl }) => {
   await test.step('Compare the published commit with master', async () => {
     expect(page.commit, `Pages commit must be a full SHA. Received ${JSON.stringify(page.commit)}.`)
       .toEqual(expect.stringMatching(SHA))
-    const master = await getJson(request, masterCommitUrl, 'GitHub master')
-    expect(master.sha, `Master SHA must be a full SHA. Received ${JSON.stringify(master.sha)}.`)
-      .toEqual(expect.stringMatching(SHA))
-    if (page.commit === master.sha) return
-
-    const commit = object(master.commit, `master ${master.sha} commit`)
-    const committer = object(commit.committer, `master ${master.sha} committer`)
-    const committedAt = timestamp(committer.date, `master ${master.sha} committer date`)
-    const ageMinutes = (Date.now() - committedAt) / 60_000
-    expect(ageMinutes >= 0 && ageMinutes < MASTER_GRACE_MINUTES,
-      `Pages commit ${page.commit} differs from master ${master.sha}. Master committed at ${committer.date} (${ageMinutes.toFixed(2)} minutes ago). Expected age >= 0 and < ${MASTER_GRACE_MINUTES} minutes for a mismatch.`)
-      .toBe(true)
+    const master = await fetchMaster(request, masterRefUrl)
+    expect(page.commit, `Pages commit ${page.commit} differs from GitHub master ${master}.`)
+      .toBe(master)
   })
 })
