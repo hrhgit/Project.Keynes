@@ -2,6 +2,8 @@
 
 **Project.Keynes** is a procedural hex-world economy and civilization simulation built in **Godot 4.6** (GDScript UI/orchestration) and a **C++ GDExtension** (`gdext/`). The engineering effort in this fork focuses on migrating every simulated day's computation from the main thread to a single background executor under one strict invariant: **machine load must not change daily simulation results** (byte-identical daily outputs from the same seed, content, and sealed commands).
 
+**Live Determinism & Factory Dashboard (GitHub Pages):** https://hrhgit.github.io/Project.Keynes/
+
 > **Prior work & collaboration disclosure:** Project.Keynes is a pre-existing project started in August 2026 with collaborator [`HkingAuditore`](https://github.com/HkingAuditore/Project.Keynes), who agreed to its use in this hackathon. Only `hrhgit`'s and the factory's commits count. The Software Factory (`tools/factory/`, `docs/factory/`, `tools/perf/`, `monitoring/checkly/`, `AGENTS.md` hackathon rules, and the `hackathon/evidence` branch) was built and operated during the Qodo Hackathon (Nov 2026).
 
 <p align="center">
@@ -22,7 +24,7 @@ Two independent `launchd` lanes poll every 600 seconds ([`docs/factory/README.md
 
 ### Measured Factory Footprint (at `fork/master`)
 
-- **55 PRs merged** in `hrhgit/Project.Keynes` through the factory & review gates
+- **57+ PRs merged** in `hrhgit/Project.Keynes` through the factory & review gates
 - **34 project rules** mapped to enforcement in [`docs/factory/rule-coverage.md`](docs/factory/rule-coverage.md) (**14 active Qodo review rules** in [`docs/factory/qodo-rules.json`](docs/factory/qodo-rules.json), injected into every code-writing agent prompt)
 - **245 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
 - **107 performance-tool tests** ([`tools/perf/tests/`](tools/perf/tests/))
