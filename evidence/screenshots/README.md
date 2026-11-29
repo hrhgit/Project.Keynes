@@ -21,3 +21,7 @@ Logged-out captures of public GitHub PR #75 comments (headless Chromium, cropped
 
 - `day18-pr75-checks-deprecated.png`: Qodo's reply to `/checks` stating the command was deprecated on October 1, 2026 (`#issuecomment-7185593065`).
 - `day18-pr75-finding-9f64a900.png`: Qodo's High Bug/Correctness review finding (`#discussion_r4689311731`) identifying that the sparse checkout omitted `tools/perf/`.
+
+## Post image for Day 20 (captured Nov 29)
+
+- `day20-live-dashboard-pass.png`: live capture of `https://hrhgit.github.io/Project.Keynes/` showing browser-verified `PASS — 2 identical runs verified (SHA-256 match)` on commit `77b2cb27a` (`generated_at: 2026-11-29T18:36:14Z`) and the 8-day domain hash table.
