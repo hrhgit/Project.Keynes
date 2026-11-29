@@ -10,16 +10,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: daily-results-pages
-  cancel-in-progress: false
-  # Keep pending push and schedule runs when a replay or deploy is in progress.
-  queue: max
-
 jobs:
   build:
     if: github.repository == 'hrhgit/Project.Keynes' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    concurrency:
+      group: daily-results-pages-build
+      cancel-in-progress: true
+    outputs:
+      current: ${{ steps.master.outputs.current }}
     defaults:
       run:
         shell: bash
@@ -49,6 +48,9 @@ jobs:
         run: |
           python tools/ci/publish_daily_results.py --import \
             --log-dir "$RUNNER_TEMP/daily-results-logs/replay" --site "$RUNNER_TEMP/site"
+      - name: Verify the replay commit is still master
+        id: master
+        run: python tools/ci/check_daily_results_publish_head.py
       - name: Retain diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,19 +59,37 @@ jobs:
           path: ${{ runner.temp }}/daily-results-logs
           if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v4
+        if: steps.master.outputs.current == 'true'
         with:
           path: ${{ runner.temp }}/site
 
   deploy:
     needs: build
+    if: needs.build.outputs.current == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: daily-results-pages-deploy
+      cancel-in-progress: false
+      # Preserve eligible deployments waiting for the lock. Each checks master again inside it.
+      queue: max
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/ci/check_daily_results_publish_head.py
+      - name: Verify master after acquiring the deployment lock
+        id: master
+        run: python3 tools/ci/check_daily_results_publish_head.py
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.master.outputs.current == 'true'
         uses: actions/deploy-pages@v4
