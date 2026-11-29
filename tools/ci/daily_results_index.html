@@ -926,6 +926,7 @@ python3 tools/ci/check_doc_links.py</pre>
   const EXPECTED_SEED = 20260727;
   const EXPECTED_DAYS = [1, 2, 3, 4, 5, 6, 7, 8];
   const MAX_RESULT_AGE_HOURS = 36;
+  const MAX_FUTURE_SKEW_MINUTES = 5;
   const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/;
   const FULL_SHA = /^[0-9a-f]{40}$/;
 
@@ -946,7 +947,18 @@ python3 tools/ci/check_doc_links.py</pre>
     return String(v == null ? "" : v);
   }
 
-  function parseFreshTimestampMs(iso) {
+  function resolveReferenceClock(res) {
+    const dateHdr = res && res.headers ? res.headers.get("date") : null;
+    if (dateHdr) {
+      const serverMs = Date.parse(dateHdr);
+      if (Number.isFinite(serverMs)) {
+        return { ms: serverMs, source: "server clock" };
+      }
+    }
+    return { ms: Date.now(), source: "browser clock" };
+  }
+
+  function parseFreshTimestampMs(iso, referenceMs) {
     if (typeof iso !== "string" || !UTC_TIMESTAMP.test(iso)) {
       throw new Error("generated_at must be an ISO 8601 UTC timestamp: " + escapeText(iso));
     }
@@ -954,18 +966,21 @@ python3 tools/ci/check_doc_links.py</pre>
     if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== iso.slice(0, 19)) {
       throw new Error("Invalid generated_at timestamp: " + escapeText(iso));
     }
-    const ageHours = (Date.now() - ms) / 3600000;
-    if (ageHours < 0 || ageHours >= MAX_RESULT_AGE_HOURS) {
-      throw new Error("Stale or future-dated generated_at (" + ageHours.toFixed(2) + " hr old; must be >= 0 and < " + MAX_RESULT_AGE_HOURS + " hr)");
+    const ageMs = referenceMs - ms;
+    const ageHours = ageMs / 3600000;
+    if (ageMs < -MAX_FUTURE_SKEW_MINUTES * 60000 || ageHours >= MAX_RESULT_AGE_HOURS) {
+      throw new Error("Stale or future-dated generated_at (" + ageHours.toFixed(2) + " hr old; must be within " + MAX_FUTURE_SKEW_MINUTES + " min skew and < " + MAX_RESULT_AGE_HOURS + " hr)");
     }
     return ms;
   }
 
-  function formatAgeFromMs(ms) {
-    const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
-    if (mins < 60) return mins + " min ago";
+  function formatAgeFromMs(ms, referenceMs, clockSource) {
+    const diffMs = referenceMs - ms;
+    if (diffMs <= 60000) return "just now (" + clockSource + ")";
+    const mins = Math.round(diffMs / 60000);
+    if (mins < 60) return mins + " min ago (" + clockSource + ")";
     const hrs = (mins / 60).toFixed(1);
-    return hrs + " hr ago";
+    return hrs + " hr ago (" + clockSource + ")";
   }
 
   function canonicalizeDays(days) {
@@ -1038,7 +1053,8 @@ python3 tools/ci/check_doc_links.py</pre>
       if (typeof data.commit !== "string" || !FULL_SHA.test(data.commit)) {
         throw new Error("Invalid commit SHA: " + escapeText(data.commit));
       }
-      const generatedMs = parseFreshTimestampMs(data.generated_at);
+      const refClock = resolveReferenceClock(res);
+      const generatedMs = parseFreshTimestampMs(data.generated_at, refClock.ms);
 
       if (!Array.isArray(data.days) || data.days.length !== EXPECTED_DAYS.length) {
         throw new Error("Expected " + EXPECTED_DAYS.length + " days");
@@ -1080,7 +1096,7 @@ python3 tools/ci/check_doc_links.py</pre>
       document.getElementById("m-commit-meta").textContent = "Valid 40-char SHA (master parity checked by Checkly)";
 
       document.getElementById("m-time").textContent = escapeText(data.generated_at);
-      document.getElementById("m-age").textContent = formatAgeFromMs(generatedMs);
+      document.getElementById("m-age").textContent = formatAgeFromMs(generatedMs, refClock.ms, refClock.source);
       document.getElementById("m-seed").textContent = "seed " + data.seed;
       document.getElementById("m-scope").textContent = data.days_requested + " days · 8 domains · 40×28 map";
       document.getElementById("m-godot").textContent = escapeText(data.godot_version).split(".official")[0];
