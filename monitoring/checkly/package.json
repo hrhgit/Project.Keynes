@@ -1,0 +1,9 @@
+{
+  "name": "keynes-daily-results-monitor",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "checkly": "10.5.0"
+  }
+}
