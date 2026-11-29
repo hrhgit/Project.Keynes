@@ -14,3 +14,10 @@ Logged-out captures of public GitHub pages (headless Chromium, cropped only, no 
 - `day02-pr10-qodo-review.png`: Qodo's review summary on PR #10 (0 bugs, 0 rule violations, 0 requirement gaps).
 - `day03-issue29-criteria.png`: issue #29 title, linked PR #38, and its acceptance criteria.
 - `day04-issue41-needs-human.png`: the factory's NEEDS_HUMAN comment on issue #41.
+
+## Post images for Day 18 (captured Nov 29)
+
+Logged-out captures of public GitHub PR #75 comments (headless Chromium, cropped only, no pixel edits):
+
+- `day18-pr75-checks-deprecated.png`: Qodo's reply to `/checks` stating the command was deprecated on October 1, 2026 (`#issuecomment-7185593065`).
+- `day18-pr75-finding-9f64a900.png`: Qodo's High Bug/Correctness review finding (`#discussion_r4689311731`) identifying that the sparse checkout omitted `tools/perf/`.
