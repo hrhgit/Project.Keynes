@@ -28,7 +28,8 @@ python3 tools/factory/watch_prs.py --dry        # print per-PR decisions without
 python3 tools/factory/watch_prs.py --pr 5       # inspect or run one PR
 python3 tools/factory/run.py --issue 12 --dry   # run G0 ticket validation only
 python3 tools/factory/run.py --issue 12         # execute one issue end to end
-python3 tools/factory/sync_rules.py [--apply]   # sync missing rules from qodo-rules.json into Qodo
+python3 tools/factory/sync_rules.py             # dry-run: list missing rules in Qodo
+python3 tools/factory/sync_rules.py --apply     # create missing rules from qodo-rules.json
 python3 -m unittest discover -s tools/factory/tests
 ```
 
