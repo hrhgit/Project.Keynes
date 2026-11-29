@@ -1,3 +1,46 @@
+# Software Factory (English Overview)
+
+> For the full operational specification in Chinese (authoritative for local rules and edge cases), see [the Chinese specification below](#工厂).
+
+The Project.Keynes Software Factory lives in [`tools/factory/`](../../tools/factory/) (configuration: [`tools/factory/config.json`](../../tools/factory/config.json)), with Qodo rules in [qodo-rules.json](qodo-rules.json), the 34-rule enforcement map in [rule-coverage.md](rule-coverage.md), the machine-checked quality gate in [quality-gate.md](quality-gate.md), and recorded human interventions in [corrections.md](corrections.md).
+
+## Two Independent Lanes
+
+Two `launchd` jobs poll every 600 seconds on macOS:
+
+1. **PR Lane ([`watch_prs.py`](../../tools/factory/watch_prs.py)):**
+   - Resolves merge conflicts against `fork/master` (aborting on protected paths, submodules, or binaries).
+   - Routes open Qodo blocking findings (`action_required` / `remediation_recommended`) on the PR head to Codex, runs checks before and after, and pushes only if no previously passing check regresses.
+   - Runs a correctness-gated performance comparison ([`perf_change_check.py`](../../tools/perf/perf_change_check.py)) when a PR includes a `## Performance claim` section.
+   - Auto-merges only when `decide()` confirms: fork branch, non-draft, no hold labels, `MERGEABLE`, completed Qodo review covering the exact PR head (`review_complete: true`), zero open blocking findings, green GitHub Actions CI, and no edits to protected paths (`paths.forbidden` / `paths.needsHuman`).
+2. **Issue Lane ([`run.py`](../../tools/factory/run.py)):**
+   - Claims the oldest issue labelled `ready-for-agent` (skipping `agent-working`, `agent-needs-help`, or skip labels).
+   - Enforces **G0** (title, `## Acceptance criteria` items, valid `## Performance claim` syntax if present), runs baseline checks on `fork/master`, runs Codex in read-only planning mode, implements in an isolated worktree (up to 3 attempts), enforces path boundaries, rebuilds and verifies macOS Debug/Release C++ libraries when native files change, runs Qodo local review (best-effort), opens a PR, loops on Qodo PR review findings (up to 3 rounds), and computes the final verdict (`READY` / `NEEDS_FIX` / `NOT_DONE` / `NEEDS_HUMAN`) from facts in [`verdict.py`](../../tools/factory/verdict.py).
+
+## Quality Gates & Refusal Testing
+
+Every gate, parser, allowlist, and validator in `tools/factory/` must have tests with inputs it refuses ([`test_gates_refuse.py`](../../tools/factory/tests/test_gates_refuse.py)), and [`test_quality_gate.py`](../../tools/factory/tests/test_quality_gate.py) fails if [quality-gate.md](quality-gate.md) drifts from `verdict.py`. Every code-modifying Codex prompt embeds all 14 Qodo rules and their examples from [qodo-rules.json](qodo-rules.json).
+
+## Common Commands
+
+```bash
+python3 tools/factory/watch_prs.py --dry        # print per-PR decisions without mutating anything
+python3 tools/factory/watch_prs.py --pr 5       # inspect or run one PR
+python3 tools/factory/run.py --issue 12 --dry   # run G0 ticket validation only
+python3 tools/factory/run.py --issue 12         # execute one issue end to end
+python3 tools/factory/sync_rules.py [--apply]   # sync missing rules from qodo-rules.json into Qodo
+python3 -m unittest discover -s tools/factory/tests
+```
+
+## Known Limits
+
+- Codex runs offline in a sandbox, so planning reads local code and docs rather than calling Qodo Codebase Wisdom over the network.
+- Local C++ checks cover Apple Silicon macOS Debug/Release libraries; Linux ASan/UBSan checks run in GitHub Actions CI.
+- Qodo local review times out on this repository (`repository_preparation_timeout` after 120s on a 2.86 GB HEAD), so `localReviewRequired` is `false` and the PR review on the head commit is the blocking gate.
+- `tools/perf/perf_change_check.py` measures headless runs only, not windowed frame time or GPU time.
+
+---
+
 # 工厂
 
 工厂负责**更新冲突分支、修复评审问题和合并 PR**。fork（`hrhgit/Project.Keynes`）上的 PR 有合并冲突时，工厂先把目标分支合入 PR 分支。Qodo 评审完头部提交后，如果有阻塞项（action_required / remediation_recommended），工厂就让 Codex 在这个 PR 的分支上修，跑检查，没有新增失败才推送。推送后 Qodo 会评审新提交，工厂在后续轮询中合并满足条件的 PR。另一项定时任务独立认领最早的一张可做工单（见下文 Issue 模式）。合到 fork 后，再由人向上游提 PR。

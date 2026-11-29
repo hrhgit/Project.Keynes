@@ -1,3 +1,88 @@
+# Project.Keynes — Software Factory (Qodo Hackathon 2026)
+
+**Project.Keynes** is a procedural hex-world economy and civilization simulation built in **Godot 4.6** (GDScript UI/orchestration) and a **C++ GDExtension** (`gdext/`). The engineering effort in this fork focuses on migrating every simulated day's computation from the main thread to a single background executor under one strict invariant: **machine load must not change daily simulation results** (byte-identical daily outputs from the same seed, content, and sealed commands).
+
+> **Prior work & collaboration disclosure:** Project.Keynes is a pre-existing project started in August 2026 with collaborator [`HkingAuditore`](https://github.com/HkingAuditore/Project.Keynes), who agreed to its use in this hackathon. Only `hrhgit`'s and the factory's commits count. The Software Factory (`tools/factory/`, `docs/factory/`, `tools/perf/`, `monitoring/checkly/`, `AGENTS.md` hackathon rules, and the `hackathon/evidence` branch) was built and operated during the Qodo Hackathon (Nov 2026).
+
+<p align="center">
+  <img width="720" alt="Project.Keynes in-game overview: player settlement hex, coast, river valley, forests, hills, rain, and fog of war" src="https://github.com/hrhgit/Project.Keynes/raw/6a89f1163a3a33df2f131d1cde83529ff7dcf4ca/evidence/screenshots/keynes-01-overview.png" />
+</p>
+
+## How the Software Factory Works
+
+Two independent `launchd` lanes poll every 600 seconds ([`docs/factory/README.md`](docs/factory/README.md)):
+
+1. **Issue lane ([`tools/factory/run.py`](tools/factory/run.py)):** Claims the oldest GitHub Issue labelled `ready-for-agent`, verifies it passes the G0 gate (explicit acceptance criteria, no skip labels, valid `## Performance claim` syntax if present), runs baseline checks on `fork/master`, asks Codex for a read-only plan, implements in an isolated worktree, runs static guards + local regressions + macOS Debug/Release C++ rebuilds (`gdext/rebuild.sh`), runs Qodo local review, opens a PR, loops on Qodo PR findings up to 3 rounds, and computes a deterministic verdict in [`tools/factory/verdict.py`](tools/factory/verdict.py).
+2. **PR lane ([`tools/factory/watch_prs.py`](tools/factory/watch_prs.py)):** Rebases/merges conflicting branches, sends Qodo blocking findings (`action_required` / `remediation_recommended`) back to Codex, runs the correctness-gated performance check ([`tools/perf/perf_change_check.py`](tools/perf/perf_change_check.py)) on PRs with a `## Performance claim`, and auto-merges only when Qodo's completed review covers the exact PR head (`review_complete: true`), CI is green, protected paths are untouched, and GitHub reports `MERGEABLE`.
+3. **Production/output monitoring ([`monitoring/checkly/`](monitoring/checkly/)):** A GitHub Actions workflow runs a fixed-seed golden replay twice on every merge to `master` and daily, publishing [`daily-results.json`](https://hrhgit.github.io/Project.Keynes/daily-results.json) (nonproduction GitHub Pages). A scheduled Checkly MultiStep check verifies every 10 minutes that hashes, commit SHA, freshness, and SHA-256 checksum remain intact.
+
+<p align="center">
+  <img width="540" alt="Keynes Software Factory ticket-to-main workflow with quality gates, Qodo approval workflow, path guard, and Arnica scan" src="https://github.com/hrhgit/Project.Keynes/raw/86252fcdd2c647e8c3e2ca07fbca833ea48e4d3d/evidence/day16/factory-diagram.png" />
+</p>
+
+### Measured Factory Footprint (at `fork/master`)
+
+- **55 PRs merged** in `hrhgit/Project.Keynes` through the factory & review gates
+- **34 project rules** mapped to enforcement in [`docs/factory/rule-coverage.md`](docs/factory/rule-coverage.md) (**14 active Qodo review rules** in [`docs/factory/qodo-rules.json`](docs/factory/qodo-rules.json), injected into every code-writing agent prompt)
+- **245 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
+- **107 performance-tool tests** ([`tools/perf/tests/`](tools/perf/tests/))
+- **16 map-authoring tests** ([`tools/map_authoring/tests/`](tools/map_authoring/tests/))
+- **21 static architecture guards** & CI checks in [`.github/workflows/runtime-checks.yml`](.github/workflows/runtime-checks.yml)
+
+## Quick Verification (No Godot Required)
+
+You can verify the factory, quality gates, performance tooling, and documentation links locally with Python 3.12+:
+
+```bash
+python3 -m unittest discover -s tools/factory/tests -v
+python3 -m unittest discover -s tools/perf/tests -v
+python3 -m unittest discover -s tools/map_authoring/tests -v
+python3 tools/ci/check_doc_links.py
+```
+
+For full simulation, C++ GDExtension compilation, and Godot 4.6 headless regression checks, see [`AGENTS.md`](AGENTS.md) and [`docs/build-from-source.md`](docs/build-from-source.md).
+
+## Factory Documentation & Evidence Map
+
+- [`AGENTS.md`](AGENTS.md) — Repository overview, verification commands, and house rules (including the 6 core enforced rules)
+- [`docs/factory/README.md`](docs/factory/README.md) — Factory architecture, PR/Issue lanes, quality gates, commands, and known limits (English summary + Chinese spec)
+- [`docs/factory/quality-gate.md`](docs/factory/quality-gate.md) — Definition of done enforced by [`tools/factory/tests/test_quality_gate.py`](tools/factory/tests/test_quality_gate.py)
+- [`docs/factory/rule-coverage.md`](docs/factory/rule-coverage.md) — Mapping of all 34 project rules to linters, tests, Qodo rules, and factory gates
+- [`docs/factory/qodo-rules.json`](docs/factory/qodo-rules.json) — 14 review-only Qodo rules synced via [`tools/factory/sync_rules.py`](tools/factory/sync_rules.py)
+- [`docs/factory/corrections.md`](docs/factory/corrections.md) — Human corrections and root-cause fixes to factory behavior
+- [`monitoring/checkly/`](monitoring/checkly/) — Synthetic monitor code & wire-format tests for `daily-results.json`
+- [`hackathon/evidence` branch](https://github.com/hrhgit/Project.Keynes/tree/hackathon/evidence) — Immutable raw logs, review JSONs, counterfactual scripts, and screenshots for each challenge day
+
+## Daily Hackathon Submissions (Days 1–20)
+
+| Day | Challenge | Submission |
+|---|---|---|
+| Day 1 | Your factory's first delivery | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/2#discussioncomment-19725613) |
+| Day 2 | Your factory, your rules | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/4#discussioncomment-19728558) |
+| Day 3 | Connect your factory to the backlog | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/5#discussioncomment-19728560) |
+| Day 4 | Automate your factory's first job | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/6#discussioncomment-19731108) |
+| Day 5 | Make your factory self-improve | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/7#discussioncomment-19810637) |
+| Day 6 | Ask your codebase before you build | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/8#discussioncomment-19810689) |
+| Day 7 | Close the feedback loop | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/9#discussioncomment-19787469) |
+| Day 8 | Review before you commit | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/10#discussioncomment-19814454) |
+| Day 9 | Set up quality gates | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/11#discussioncomment-19819940) |
+| Day 10 | Factory with verification | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/12#discussioncomment-19877457) |
+| Day 11 | Make the reviewer yours | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/13#discussioncomment-19878100) |
+| Day 12 | Give your factory the full picture | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/14#discussioncomment-19878564) |
+| Day 13 | Teach your factory a new skill | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/15#discussioncomment-19880288) |
+| Day 14 | Turn your quality gate into a workflow | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/16#discussioncomment-19888177) |
+| Day 15 | Show your factory | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/17#discussioncomment-19992766) |
+| Day 16 | Scan your repo with Arnica | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/18#discussioncomment-19913485) |
+| Day 17 | What did your agent decide? | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/19#discussioncomment-19913486) |
+| Day 18 | Turn a red build into useful feedback | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/20#discussioncomment-19915766) |
+| Day 19 | What is your factory learning? | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/21#discussioncomment-19919202) |
+| Day 20 | Monitor your factory's output | [Comment](https://github.com/qodo-hackathon/software-factory-hackathon/discussions/22#discussioncomment-19991681) |
+
+---
+
+<details>
+<summary>Original project README (Chinese, pre-hackathon)</summary>
+
 # Project.Keynes
 
 一个基于 Godot 4.6 的程序化六边形世界模拟。
@@ -81,3 +166,4 @@ Build-Web.cmd                           :: Web 导出（需要 emsdk 4.0.20）
 已加入 `.gitignore`；发布走 CI：`.github/workflows/web-build.yml` 构建后上传 artifact，
 推 `v*` tag 时自动附加到 Release。
 
+</details>
