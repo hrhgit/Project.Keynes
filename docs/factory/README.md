@@ -121,7 +121,7 @@ Tier: full
 
 两种模式都从仓库根目录的 `.factory-disagree.md` 读取异议，每行严格按 `- <评审项 ID>: <证据>` 写一项。ID 必须和交给 Codex 时给出的一致，可以直接写，也可以用一对反引号包住。证据写明相关文件和行号。空行可跳过。格式有误或 ID 不认识时保存补丁，列出问题行交给人处理。
 
-本地 AI（Codex）的判断优先于 Qodo（`config.json` 的 `acceptAgentDisputes`，默认开）：PR 上的评审项由工厂调用 `qodo pr-review-session dismiss`（理由 `rejected`，说明里附 Codex 的证据）关闭，并在评论中列出；Issue 模式本地评审的异议项不再算阻塞项，PR 上的照样关闭，异议都列在 PR 描述里，不让结论变成需要人处理。Codex 异议了全部评审项又没改代码时，PR 轮询不再停下，下一轮按合并条件处理同一提交。只有关闭失败的评审项才像以前一样交给人。关掉这个开关就恢复为所有异议都交给人。
+对 Medium（`remediation_recommended`）级别的评审项，本地 AI（Codex）的异议优先于 Qodo（`config.json` 的 `acceptAgentDisputes`，默认开；由 `qodo.dispute_dismiss_allowed` 判定）：PR 上的 Medium 异议由工厂调用 `qodo pr-review-session dismiss`（理由 `rejected`，说明里附 Codex 的证据）关闭，并在评论中列出；Issue 模式本地评审的 Medium 异议也不再算阻塞项。High（`action_required`）和未知级别评审项绝不自动关闭，一律停下交由人裁决，不让无人确认的 High 问题被绕过；关闭失败或关掉 `acceptAgentDisputes` 时同样交给人。
 
 补丁都保存在本次日志目录。主仓库的补丁是 `fix.patch`，有改动的子模块各有一份以子模块路径命名的补丁，例如 `fix.gdext__godot-cpp.patch`。停下时会列出所有保存的路径。
 

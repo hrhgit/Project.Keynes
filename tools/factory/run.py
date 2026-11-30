@@ -235,7 +235,7 @@ class Run:
         except ValueError as e:
             self.stop_with_patch(str(e), base)
             return False
-        self.accept_disputes(disputes, committed)
+        self.accept_disputes(disputes, findings, committed)
         if work.head(self.workdir) != base:
             self.facts.stopped_by = "the agent made its own commits"
             return False
@@ -276,13 +276,17 @@ class Run:
             return False
         return not self.facts.human_paths
 
-    def accept_disputes(self, disputes: list[tuple[str, str]], committed: bool) -> None:
-        """The agent's judgement wins over Qodo's. Local findings are just set aside; PR findings are
-        dismissed in Qodo with the agent's evidence. Only a dispute that cannot be recorded goes to a person."""
+    def accept_disputes(self, disputes: list[tuple[str, str]], findings: list[dict], committed: bool) -> None:
+        """Settle disputed Medium findings automatically; High and unknown-level disputes always go to a person."""
+        by_id = {str(f.get("id")): f for f in findings if isinstance(f, dict) and f.get("id") is not None}
         for finding_id, evidence in disputes:
             entry = f"{finding_id}: {evidence}"
-            if not self.cfg.get("acceptAgentDisputes", True):
-                self.facts.disagreements.append(entry)
+            finding = by_id.get(finding_id)
+            if not qodo.dispute_dismiss_allowed(finding, self.cfg):
+                if self.cfg.get("acceptAgentDisputes", True) is True and (finding or {}).get("action_level") == "action_required":
+                    self.facts.disagreements.append(f"{entry} (High/action_required requires human review)")
+                else:
+                    self.facts.disagreements.append(entry)
                 continue
             error = qodo.dismiss(self.cfg["tools"]["qodo"], finding_id,
                                  qodo.accepted_explanation(evidence)) if committed else None
@@ -363,6 +367,8 @@ class Run:
             work.push(self.workdir, self.cfg["remote"], self.branch)
             self.gh.comment(self.pr["number"], f"Factory checks for `{self.facts.head}`\n\n{self.facts.report()}",
                             pull_request=True)
+            if self.facts.disagreements:
+                return
 
     def wait_ci(self, sha: str, timeout_min: int) -> str | None:
         deadline = time.time() + timeout_min * 60
