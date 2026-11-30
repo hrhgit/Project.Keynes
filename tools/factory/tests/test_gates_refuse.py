@@ -19,6 +19,7 @@ sys.path.insert(0, str(FACTORY))
 import agent
 import checks
 import perf
+import qodo
 import ticket
 import verdict
 import work
@@ -320,6 +321,28 @@ GATES = {
         ("a closed finding with no action_level", lambda: judge_refused(
             findings=[{"id": "a", "attribution_status": "implemented"}])),
     ],
+    "dispute_dismiss_allowed": [
+        ("a High (action_required) finding",
+         lambda: not qodo.dispute_dismiss_allowed({"id": "f", "action_level": "action_required"}, CFG)),
+        ("a Low (informational) finding",
+         lambda: not qodo.dispute_dismiss_allowed({"id": "f", "action_level": "informational"}, CFG)),
+        ("a finding with no action_level",
+         lambda: not qodo.dispute_dismiss_allowed({"id": "f"}, CFG)),
+        ("a finding with None action_level",
+         lambda: not qodo.dispute_dismiss_allowed({"id": "f", "action_level": None}, CFG)),
+        ("a finding with an unknown action_level",
+         lambda: not qodo.dispute_dismiss_allowed({"id": "f", "action_level": "urgent"}, CFG)),
+        ("missing finding metadata",
+         lambda: not qodo.dispute_dismiss_allowed(None, CFG)),
+        ("acceptAgentDisputes disabled on a Medium finding",
+         lambda: not qodo.dispute_dismiss_allowed(
+             {"id": "f", "action_level": "remediation_recommended"}, {**CFG, "acceptAgentDisputes": False})),
+        ("non-boolean acceptAgentDisputes string or integer",
+         lambda: not qodo.dispute_dismiss_allowed(
+             {"id": "f", "action_level": "remediation_recommended"}, {**CFG, "acceptAgentDisputes": "true"})
+         and not qodo.dispute_dismiss_allowed(
+             {"id": "f", "action_level": "remediation_recommended"}, {**CFG, "acceptAgentDisputes": 1})),
+    ],
     "skip_before_review": [
         ("a draft PR", lambda: skipped(isDraft=True)),
         ("a PR from another repository", lambda: skipped(isCrossRepository=True)),
@@ -355,6 +378,7 @@ class GatesRefuse(unittest.TestCase):
         # Without this, every refusal above would pass for a gate that refuses everything.
         self.assertFalse(merge_refused())
         self.assertFalse(judge_refused())
+        self.assertTrue(qodo.dispute_dismiss_allowed({"id": "f", "action_level": "remediation_recommended"}, CFG))
 
     def test_every_gate_function_is_registered(self):
         missing = sorted(gate_functions() - set(GATES) - set(KNOWN_UNLISTED))

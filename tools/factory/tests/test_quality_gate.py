@@ -65,8 +65,7 @@ class QualityGateTest(unittest.TestCase):
                 self.assertIn(f"t-{level}", v.for_human[0])
 
     def test_a_settled_blocking_finding_does_not_block(self):
-        # "dismissed" includes findings the factory agent disputed and the factory dismissed in Qodo
-        # (run.py, watch_prs.py); the page names that as the gate's main limit.
+        # "dismissed" covers human dismissals (including High disputes) and factory-dismissed Medium disputes.
         for status in ("implemented", "dismissed"):
             with self.subTest(status=status):
                 self.assertEqual(judge(facts(findings=[finding("action_required", status)])).verdict, "READY")

@@ -32,6 +32,7 @@ ISSUE = {"title": "Example", "body": "## Acceptance criteria\n1. Pass\n", "label
 IGNORE_NATIVE_BUILD_OUTPUTS = "/Project/project-keynes/addons/dots_ext/bin/macos/*.dylib\n"
 HEAD = "a" * 40
 FINDING = {"id": "f", "attribution_status": "pending", "action_level": "action_required"}
+MEDIUM_FINDING = {"id": "f", "attribution_status": "pending", "action_level": "remediation_recommended"}
 PR = {"number": 7, "headRefOid": HEAD, "headRefName": "issue", "title": "Example",
       "url": "https://example.invalid/pr/7"}
 
@@ -297,19 +298,24 @@ class IssueWorkflowTest(TempFactory):
 
     def test_agent_disputes_are_settled_its_way(self):
         run = self.make_run()
-        run.accept_disputes([("local", "a.gd:1")], committed=False)
+        med = lambda fid: {"id": fid, "action_level": "remediation_recommended"}
+        high = lambda fid: {"id": fid, "action_level": "action_required"}
+        run.accept_disputes([("local", "a.gd:1")], [med("local")], committed=False)
         self.dismiss.assert_not_called()  # local findings are only set aside
-        run.accept_disputes([("pr", "b.gd:2")], committed=True)
+        run.accept_disputes([("high", "h.gd:9")], [high("high")], committed=True)
+        self.dismiss.assert_not_called()  # High disputes are never dismissed without a person
+        run.accept_disputes([("pr", "b.gd:2")], [med("pr")], committed=True)
         self.dismiss.assert_called_once()
         self.assertEqual(self.dismiss.call_args.args[1], "pr")
         self.dismiss.return_value = "exit 1"
-        run.accept_disputes([("bad", "c.gd:3")], committed=True)
+        run.accept_disputes([("bad", "c.gd:3")], [med("bad")], committed=True)
         self.assertEqual(run.accepted, {"local", "pr"})
         self.assertEqual(run.facts.accepted_disputes, ["local: a.gd:1", "pr: b.gd:2"])
-        self.assertEqual(len(run.facts.disagreements), 1)
-        self.assertIn("bad: c.gd:3", run.facts.disagreements[0])
+        self.assertEqual(len(run.facts.disagreements), 2)
+        self.assertIn("high: h.gd:9 (High/action_required requires human review)", run.facts.disagreements[0])
+        self.assertIn("bad: c.gd:3", run.facts.disagreements[1])
         run.cfg = {**run.cfg, "acceptAgentDisputes": False}
-        run.accept_disputes([("off", "d.gd:4")], committed=True)
+        run.accept_disputes([("off", "d.gd:4")], [med("off")], committed=True)
         self.assertIn("off: d.gd:4", run.facts.disagreements)
 
     def test_issue_review_fix_stops_on_invalid_dispute_file(self):
@@ -495,9 +501,9 @@ class WatchWorkflowTest(TempFactory):
 
     def test_disputed_findings_are_dismissed_and_the_head_can_merge(self):
         watcher = self.make_watcher()
-        later = {**FINDING, "id": "later"}
+        later = {**MEDIUM_FINDING, "id": "later"}
         with (patch.object(watcher, "prs", return_value=[PR]),
-              patch("qodo.pr_review", side_effect=[review(FINDING), review(FINDING, later)]),
+              patch("qodo.pr_review", side_effect=[review(MEDIUM_FINDING), review(MEDIUM_FINDING, later)]),
               patch("work.ensure"), patch("work.prepare", return_value=HEAD),
               patch("work.head", return_value=HEAD), patch("work.changed", return_value=[]),
               patch("checks.base_results", return_value=[]),
@@ -515,16 +521,71 @@ class WatchWorkflowTest(TempFactory):
         self.assertEqual(self.read_record(watcher)["outcome"], "disputed")
         self.assertIn("dismissed in Qodo", watcher.gh.comment.call_args.args[1])
         self.assertNotIn(call(7, ["agent-needs-help"], ["agent-working"]), watcher.gh.relabel.call_args_list)
-        # With the dispute settled, a clean review of the same head is no longer held for a person.
+        # With the Medium dispute settled, a clean review of the same head is no longer held for a person.
         cfg = {**self.cfg, "autoMerge": False}
         self.assertEqual(decide(PR, review(), state, cfg).reason, "no open blocking findings at the head")
+
+    def test_high_finding_dispute_is_never_dismissed_and_stops_for_human(self):
+        watcher = self.make_watcher()
+        with (patch.object(watcher, "prs", return_value=[PR]),
+              patch("qodo.pr_review", return_value=review(FINDING)),
+              patch("work.ensure"), patch("work.prepare", return_value=HEAD),
+              patch("work.head", return_value=HEAD), patch("work.changed", return_value=[]),
+              patch("checks.base_results", return_value=[]),
+              patch("work.scratch", return_value="- `f`: file.gd:42"),
+              patch("agent.codex", return_value={"ok": True, "report": ""}) as codex):
+            self.assertEqual(watcher.tick(None), 0)
+        codex.assert_called_once()
+        self.dismiss.assert_not_called()
+        state = watcher.load(7)
+        self.assertEqual(state.gave_up_at, HEAD)
+        self.assertEqual(state.disputed, ["f"])
+        record = self.read_record(watcher)
+        self.assertEqual(record["outcome"], "disputed")
+        self.assertEqual(record["humanReviewDisputes"], ["f"])
+        comment = watcher.gh.comment.call_args.args[1]
+        self.assertIn("a person decides", comment)
+        self.assertNotIn("dismissed in Qodo", comment)
+        watcher.gh.relabel.assert_any_call(7, ["agent-needs-help"], [])
+        watcher.gh.relabel.assert_any_call(7, [], ["agent-working"])
+        cfg = {**self.cfg, "autoMerge": True}
+        ci = CIFacts(HEAD, [CIRun("completed", "success")], [CIRun("completed", "success")])
+        self.assertEqual(decide(PR, review(FINDING), state, cfg, changed_files=[], ci=ci).action, "skip")
+
+    def test_mixed_medium_and_high_disputes_dismisses_only_medium(self):
+        watcher = self.make_watcher()
+        med = {**MEDIUM_FINDING, "id": "m"}
+        high = {**FINDING, "id": "h"}
+        with (patch.object(watcher, "prs", return_value=[PR]),
+              patch("qodo.pr_review", return_value=review(med, high)),
+              patch("work.ensure"), patch("work.prepare", return_value=HEAD),
+              patch("work.head", return_value=HEAD), patch("work.changed", return_value=[]),
+              patch("checks.base_results", return_value=[]),
+              patch("work.scratch", return_value="- `m`: a.gd:10\n- `h`: b.gd:20"),
+              patch("agent.codex", return_value={"ok": True, "report": ""})):
+            self.assertEqual(watcher.tick(None), 0)
+        self.dismiss.assert_called_once()
+        self.assertEqual(self.dismiss.call_args.args[1], "m")
+        state = watcher.load(7)
+        self.assertEqual(state.gave_up_at, HEAD)
+        self.assertEqual(state.disputed, ["h"])
+        record = self.read_record(watcher)
+        self.assertEqual(record["dismissed"], ["m"])
+        self.assertEqual(record["humanReviewDisputes"], ["h"])
+        comment = watcher.gh.comment.call_args.args[1]
+        self.assertIn("dismissed in Qodo", comment)
+        self.assertIn("a person decides", comment)
+        self.assertIn("m: a.gd:10", comment)
+        self.assertIn("h: b.gd:20", comment)
+        watcher.gh.relabel.assert_any_call(7, ["agent-needs-help"], [])
+        watcher.gh.relabel.assert_any_call(7, [], ["agent-working"])
 
     def test_failed_dismissal_leaves_the_dispute_to_a_person(self):
         self.dismiss.return_value = "exit 1"
         watcher = self.make_watcher()
-        later = {**FINDING, "id": "later"}
+        later = {**MEDIUM_FINDING, "id": "later"}
         with (patch.object(watcher, "prs", return_value=[PR]),
-              patch("qodo.pr_review", side_effect=[review(FINDING), review(FINDING, later)]),
+              patch("qodo.pr_review", side_effect=[review(MEDIUM_FINDING), review(MEDIUM_FINDING, later)]),
               patch("work.ensure"), patch("work.prepare", return_value=HEAD),
               patch("work.head", return_value=HEAD), patch("work.changed", return_value=[]),
               patch("checks.base_results", return_value=[]),
@@ -540,7 +601,7 @@ class WatchWorkflowTest(TempFactory):
         watcher.gh.comment.assert_called_once()
 
     def test_partial_dispute_stops_and_names_undisputed_ids(self):
-        findings = [FINDING, {**FINDING, "id": "f-long"}, {**FINDING, "id": "other"}]
+        findings = [MEDIUM_FINDING, {**MEDIUM_FINDING, "id": "f-long"}, {**MEDIUM_FINDING, "id": "other"}]
         for edits in ([], ["edit.gd"]):
             with self.subTest(edits=edits):
                 watcher = self.make_watcher()

@@ -825,18 +825,33 @@ class Watcher:
         ids = sorted(str(f["id"]) for f in findings)
         undisputed = sorted(set(ids) - disputed_ids)
         st.seen.append(ids)
-        # The agent's judgement wins over Qodo's: close each disputed finding in Qodo with its evidence.
-        # Only a dismissal that fails is left for a person.
+        by_id = {str(f.get("id")): f for f in findings if isinstance(f, dict) and f.get("id") is not None}
+        # Only Medium (remediation_recommended) disputes are settled automatically;
+        # High (action_required), unknown levels, and failed dismissals are left for a person.
         unsettled = set(disputed_ids)
-        if cfg.get("acceptAgentDisputes", True):
+        dismissed_disputes: list[str] = []
+        human_disputes: list[str] = []
+        if parsed:
             for finding_id, evidence in parsed:
+                entry = f"{finding_id}: {evidence}"
+                finding = by_id.get(finding_id)
+                if not qodo.dispute_dismiss_allowed(finding, cfg):
+                    if cfg.get("acceptAgentDisputes", True) is True and (finding or {}).get("action_level") == "action_required":
+                        record.setdefault("humanReviewDisputes", []).append(finding_id)
+                        human_disputes.append(f"{entry} (High/action_required requires human review)")
+                    else:
+                        human_disputes.append(entry)
+                    continue
                 error = qodo.dismiss(cfg["tools"]["qodo"], finding_id, qodo.accepted_explanation(evidence))
                 if error:
                     record.setdefault("dismissErrors", {})[finding_id] = error
+                    human_disputes.append(entry)
                 else:
                     unsettled.discard(finding_id)
                     record.setdefault("dismissed", []).append(finding_id)
-            ev.add("disputes-dismissed", dismissed=record.get("dismissed", []), failed=sorted(unsettled))
+                    dismissed_disputes.append(entry)
+            ev.add("disputes-dismissed", dismissed=record.get("dismissed", []),
+                   human_review=record.get("humanReviewDisputes", []), failed=sorted(unsettled))
         st.disputed = sorted(set(st.disputed) | unsettled)
 
         if work.head(self.workdir) != head:
@@ -851,7 +866,8 @@ class Watcher:
                           + ", ".join(undisputed), "\n".join(f"- {d}" for d in disputes))
                 return "stopped"
             text = self.comment_text(head, None, findings, disputes, [], out["report"],
-                                     settled=not unsettled) + f"\n\n{facts.report()}"
+                                     settled=not unsettled, dismissed_disputes=dismissed_disputes,
+                                     human_disputes=human_disputes) + f"\n\n{facts.report()}"
             if not unsettled:
                 # Every finding is closed in Qodo; the next poll merges this head if CI is green.
                 self.save(n, st)
@@ -918,12 +934,15 @@ class Watcher:
         self.save(n, st)
         ev.add("pushed", sha=sha, round=st.rounds)
         self.gh.comment(n, self.comment_text(head, sha, findings, disputes, before, out["report"],
-                                               settled=not unsettled) + f"\n\n{facts.report()}",
+                                               settled=not unsettled, dismissed_disputes=dismissed_disputes,
+                                               human_disputes=human_disputes) + f"\n\n{facts.report()}",
                         pull_request=True)
         return "pushed"
 
     def comment_text(self, head: str, sha: str | None, findings: list[dict], disputes: list[str],
-                     before: list[str], report: str, settled: bool = False) -> str:
+                     before: list[str], report: str, settled: bool = False,
+                     dismissed_disputes: list[str] | None = None,
+                     human_disputes: list[str] | None = None) -> str:
         lines = [f"### Factory fix for Qodo findings on {head[:10]}", ""]
         if sha:
             lines.append(f"Pushed {sha[:10]} to this branch. Checks: nothing that passed on {head[:10]} fails now.")
@@ -932,12 +951,15 @@ class Watcher:
         else:
             lines.append("Nothing was pushed: the agent disputes every finding below.")
         lines += ["", "Findings sent to Codex:"] + [f"- `{f.get('id')}` {f.get('title')}" for f in findings]
-        if disputes and settled:
-            lines += ["", "Disputed by the agent and dismissed in Qodo (the agent's judgement takes precedence):"]
-            lines += [f"- {d[:800]}" for d in disputes]
-        elif disputes:
-            lines += ["", "Disputed by the agent (a person decides; the factory will not retry these):"]
-            lines += [f"- {d[:800]}" for d in disputes]
+        if dismissed_disputes is None and human_disputes is None:
+            dismissed_disputes = disputes if settled else []
+            human_disputes = [] if settled else disputes
+        if dismissed_disputes:
+            lines += ["", "Disputed by the agent and dismissed in Qodo (Medium/remediation_recommended; the agent's judgement takes precedence):"]
+            lines += [f"- {d[:800]}" for d in dismissed_disputes]
+        if human_disputes:
+            lines += ["", "Disputed by the agent (a person decides; High findings and unsettled disputes are never dismissed autonomously):"]
+            lines += [f"- {d[:800]}" for d in human_disputes]
         lines += ["", "<details><summary>Agent report</summary>", "", report[-6000:], "", "</details>"]
         if sha:
             lines += ["", "Qodo reviews the new commit next."]

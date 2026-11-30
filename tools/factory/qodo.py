@@ -83,10 +83,26 @@ def describe(findings: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def dismiss(qodo: str, finding_id: str, explanation: str) -> str | None:
-    """Close one PR finding without a code change because the factory agent disputed it.
+AUTONOMOUS_DISMISS_LEVELS = ("remediation_recommended",)
 
-    The agent's judgement wins over Qodo's (a standing decision). Returns None on success, else the error.
+
+def dispute_dismiss_allowed(finding: dict | None, cfg: dict) -> bool:
+    """Return True only when the factory may settle a disputed finding without a person.
+
+    High (`action_required`), Low (`informational`), missing, and unknown levels
+    are never dismissed autonomously and always stop for a person.
+    """
+    if not isinstance(cfg, dict) or cfg.get("acceptAgentDisputes", True) is not True:
+        return False
+    if not isinstance(finding, dict):
+        return False
+    return finding.get("action_level") in AUTONOMOUS_DISMISS_LEVELS
+
+
+def dismiss(qodo: str, finding_id: str, explanation: str) -> str | None:
+    """Close one disputed Medium PR finding without a code change because the factory agent disputed it.
+
+    Called only when `dispute_dismiss_allowed` permits autonomous dismissal. Returns None on success, else the error.
     """
     r = sh([qodo, "pr-review-session", "dismiss", "--finding-ids", finding_id, "--reason", "rejected",
             "--explanation", explanation[:2000], "--json"], timeout=120)
