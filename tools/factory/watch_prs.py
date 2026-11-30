@@ -930,13 +930,20 @@ class Watcher:
         work.push(self.workdir, cfg["remote"], branch, expected_head=head)
         st.pushed.append(sha)
         st.rounds += 1
-        st.gave_up_at = st.reason = None
+        if unsettled:
+            st.gave_up_at = sha
+            st.reason = ("the agent pushed partial fixes, but disputed finding(s) require a person: "
+                         + ", ".join(sorted(unsettled)))
+        else:
+            st.gave_up_at = st.reason = None
         self.save(n, st)
-        ev.add("pushed", sha=sha, round=st.rounds)
+        ev.add("pushed", sha=sha, round=st.rounds, unsettled=sorted(unsettled))
         self.gh.comment(n, self.comment_text(head, sha, findings, disputes, before, out["report"],
                                                settled=not unsettled, dismissed_disputes=dismissed_disputes,
                                                human_disputes=human_disputes) + f"\n\n{facts.report()}",
                         pull_request=True)
+        if unsettled:
+            self.gh.relabel(n, [cfg["labels"]["help"]], [])
         return "pushed"
 
     def comment_text(self, head: str, sha: str | None, findings: list[dict], disputes: list[str],
@@ -962,7 +969,8 @@ class Watcher:
             lines += [f"- {d[:800]}" for d in human_disputes]
         lines += ["", "<details><summary>Agent report</summary>", "", report[-6000:], "", "</details>"]
         if sha:
-            lines += ["", "Qodo reviews the new commit next."]
+            lines += ["", "Stopping for a person to rule on the disputed finding(s) above." if human_disputes
+                      else "Qodo reviews the new commit next."]
         return "\n".join(lines)
 
 

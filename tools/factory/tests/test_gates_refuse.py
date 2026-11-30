@@ -349,6 +349,9 @@ GATES = {
         ("a skip label", lambda: skipped(labels=[CFG["skipLabels"][0]])),
         ("an issue branch the runner has not handed over",
          lambda: skipped(headRefName=CFG["issueBranchPrefix"] + "1")),
+        ("a head where the factory stopped for a human",
+         lambda: watch_prs.skip_before_review(pr(headRefOid=HEAD),
+                                              watch_prs.PrState(gave_up_at=HEAD, reason="disputed High"), CFG) is not None),
     ],
 }
 

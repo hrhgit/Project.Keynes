@@ -367,6 +367,8 @@ class Run:
             work.push(self.workdir, self.cfg["remote"], self.branch)
             self.gh.comment(self.pr["number"], f"Factory checks for `{self.facts.head}`\n\n{self.facts.report()}",
                             pull_request=True)
+            if self.facts.disagreements:
+                return
 
     def wait_ci(self, sha: str, timeout_min: int) -> str | None:
         deadline = time.time() + timeout_min * 60

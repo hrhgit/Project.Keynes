@@ -580,6 +580,42 @@ class WatchWorkflowTest(TempFactory):
         watcher.gh.relabel.assert_any_call(7, ["agent-needs-help"], [])
         watcher.gh.relabel.assert_any_call(7, [], ["agent-working"])
 
+    def test_partial_fix_with_disputed_high_finding_pushes_and_stops_for_human(self):
+        watcher = self.make_watcher()
+        new_sha = "b" * 40
+        fixable = {**MEDIUM_FINDING, "id": "fix_me"}
+        high = {**FINDING, "id": "h"}
+        with (patch.object(watcher, "prs", return_value=[PR]),
+              patch("qodo.pr_review", return_value=review(fixable, high)),
+              patch("work.ensure"), patch("work.prepare", return_value=HEAD),
+              patch("work.head", return_value=HEAD), patch("work.changed", side_effect=[["edit.gd"], ["edit.gd"]]),
+              patch("checks.base_results", return_value=[]),
+              patch("checks.Runner.run", return_value=[]),
+              patch("work.commit", return_value=new_sha),
+              patch("work.push"),
+              patch("work.scratch", return_value="- `h`: b.gd:20"),
+              patch("agent.codex", return_value={"ok": True, "report": ""})):
+            self.assertEqual(watcher.tick(None), 0)
+        self.dismiss.assert_not_called()
+        state = watcher.load(7)
+        self.assertEqual(state.gave_up_at, new_sha)
+        self.assertEqual(state.disputed, ["h"])
+        record = self.read_record(watcher)
+        self.assertEqual(record["outcome"], "pushed")
+        self.assertEqual(record["humanReviewDisputes"], ["h"])
+        comment = watcher.gh.comment.call_args.args[1]
+        self.assertIn("a person decides", comment)
+        self.assertIn("Stopping for a person", comment)
+        self.assertNotIn("Qodo reviews the new commit next.", comment)
+        watcher.gh.relabel.assert_any_call(7, ["agent-needs-help"], [])
+        cfg = {**self.cfg, "autoMerge": True}
+        ci = CIFacts(new_sha, [CIRun("completed", "success")], [CIRun("completed", "success")])
+        new_pr = {**PR, "headRefOid": new_sha}
+        new_review = lambda *fs: {"review_session": {"status": "completed", "commit_sha": new_sha, "review_complete": True},
+                                  "findings": list(fs)}
+        self.assertEqual(decide(new_pr, new_review(), state, cfg, changed_files=[], ci=ci).action, "skip")
+        self.assertEqual(decide(new_pr, new_review({**FINDING, "id": "h2"}), state, cfg, changed_files=[], ci=ci).action, "skip")
+
     def test_failed_dismissal_leaves_the_dispute_to_a_person(self):
         self.dismiss.return_value = "exit 1"
         watcher = self.make_watcher()
