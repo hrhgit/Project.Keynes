@@ -432,6 +432,13 @@ class SparseRunnerRulesTest(unittest.TestCase):
             git("sparse-checkout", "set", "--no-cone", "/tools/factory/")
             rules = repo / "docs" / "factory" / "qodo-rules.json"
             self.assertFalse(rules.exists())
-            with patch.object(agent, "FACTORY", repo / "tools" / "factory"):
+            with patch.object(agent, "FACTORY", repo / "tools" / "factory"), \
+                    patch("sys.stderr") as err:
                 text = agent.review_rules(rules)
+                missing = repo / "docs" / "factory" / "not-committed.json"
+                with self.assertRaises(ValueError) as refused:
+                    agent.review_rules(missing)
             self.assertEqual(text, agent.review_rules())
+            self.assertIn("not-committed.json", str(refused.exception))
+            logged = "".join(str(c.args[0]) for c in err.write.call_args_list if c.args)
+            self.assertIn("read HEAD:docs/factory/qodo-rules.json", logged)

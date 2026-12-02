@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from common import FACTORY, godot_environment, must, sh
@@ -32,14 +33,19 @@ def _read_tracked(path: Path) -> str:
     if path.exists():
         return path.read_text(encoding="utf-8")
     repo = FACTORY.parents[1]
-    rel = path.resolve().relative_to(repo.resolve()).as_posix()
-    return must(["git", "-C", str(repo), "show", f"HEAD:{rel}"])
+    try:
+        rel = path.resolve().relative_to(repo.resolve()).as_posix()
+        text = must(["git", "-C", str(repo), "show", f"HEAD:{rel}"])
+    except (ValueError, RuntimeError) as e:
+        raise ValueError(f"{path}: not in the checkout and not readable from HEAD ({e})") from e
+    print(f"review rules: {path} is not in the checkout (sparse runner); read HEAD:{rel}", file=sys.stderr)
+    return text
 
 
 def review_rules(path: Path = REVIEW_RULES) -> str:
     """The rules only Qodo review enforces, with their examples, as Markdown for the code-writing prompts.
 
-    Raises ValueError when the file has no rules, a rule lacks a name or content, or an example is not
+    Raises ValueError when the file is in neither the checkout nor HEAD, has no rules, a rule lacks a name or content, or an example is not
     text, so the agent never runs with a silently empty or partial rule list.
     """
     data = json.loads(_read_tracked(path))
