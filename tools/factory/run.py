@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import time
@@ -40,9 +41,47 @@ def demote(text: str) -> str:
 NETWORK_FAILURE = re.compile(
     r"tls handshake timeout|i/o timeout|connection (?:timed out|reset|refused)|"
     r"operation timed out|could not resolve host|temporary failure in name resolution|"
-    r"network is unreachable|unexpected eof|http(?:/[\d.]+| error| status| status code)?[ :]+50[234]\b",
+    r"network is unreachable|unexpected eof|error connecting to \S+|"
+    r"failed to connect to \S+|could(?: not|n't) connect to server|"
+    r"context deadline exceeded|http(?:/[\d.]+| error| status| status code)?[ :]+50[234]\b",
     re.IGNORECASE,
 )
+
+# Saved checkpoints are retried at most this many times and kept at most this long
+# before the factory hands the ticket to a person and deletes the checkpoint.
+RESUME_RETRY_LIMIT = 3
+RESUME_MAX_AGE_SECONDS = 6 * 3600
+
+
+def _checkpoint_created_at(path: Path, data: dict) -> float:
+    if "createdAt" in data:
+        value = data["createdAt"]
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            return float(value)
+        return 0.0
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return time.time()
+
+
+def _checkpoint_attempts(data: dict) -> int:
+    if "resumeAttempts" not in data:
+        return 0
+    value = data["resumeAttempts"]
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return RESUME_RETRY_LIMIT
+
+
+def checkpoint_expired(path: Path, data: dict, now: float | None = None) -> str | None:
+    now = time.time() if now is None else now
+    if _checkpoint_attempts(data) >= RESUME_RETRY_LIMIT:
+        return f"saved run reached the retry limit ({RESUME_RETRY_LIMIT})"
+    if (now - _checkpoint_created_at(path, data)) >= RESUME_MAX_AGE_SECONDS:
+        hours = RESUME_MAX_AGE_SECONDS // 3600
+        return f"saved run exceeded the {hours}h age limit"
+    return None
 
 
 class Run:
@@ -65,6 +104,9 @@ class Run:
         self.record: dict = {"issue": number, "started": self.stamp, "branch": self.branch}
         self.resume_path = home / "resume" / f"{number}.json"
         self.resume_data: dict | None = None
+        self.resume_created_at: float | None = None
+        self.resume_attempts = 0
+        self.is_resuming = False
         self.retry_error: str | None = None
         self.replaying_finish = False
         self.reviewed_sets: set[tuple[str, ...]] = set()
@@ -74,25 +116,76 @@ class Run:
     def path(self, name: str) -> str:
         return str(self.logs / name)
 
-    def save_resume(self, phase: str, **publication) -> None:
-        data = {
-            "repo": self.cfg["repo"], "issue": self.number, "branch": self.branch, "phase": phase,
-            "base": self.record.get("base"), "extraChecks": self.record.get("extraChecks"),
-            "facts": asdict(self.facts), "pr": self.pr["number"] if self.pr else None,
-            "reviewed": sorted(self.reviewed_sets), "nativeLibraries": self.native_libraries, **publication,
-        }
+    def record_path(self) -> Path:
+        runs = self.home / "runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        return runs / f"{self.number}-{self.stamp}.json"
+
+    def write_record(self) -> Path:
+        out = self.record_path()
+        out.write_text(json.dumps(self.record, indent=2, ensure_ascii=False), encoding="utf-8")
+        return out
+
+    def _write_resume(self, data: dict) -> None:
         self.resume_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.resume_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         temporary.replace(self.resume_path)
         self.resume_data = data
 
+    def save_resume(self, phase: str, **publication) -> None:
+        if self.resume_created_at is None:
+            self.resume_created_at = time.time()
+        if phase == "finish" and self.resume_data and "handoffNotified" not in publication and self.resume_data.get("handoffNotified"):
+            publication["handoffNotified"] = True
+        data = {
+            "repo": self.cfg["repo"], "issue": self.number, "branch": self.branch, "phase": phase,
+            "base": self.record.get("base"), "extraChecks": self.record.get("extraChecks"),
+            "facts": asdict(self.facts), "pr": self.pr["number"] if self.pr else None,
+            "reviewed": sorted(self.reviewed_sets), "nativeLibraries": self.native_libraries,
+            "createdAt": self.resume_created_at, "resumeAttempts": self.resume_attempts,
+            "yieldToOther": False, **publication,
+        }
+        self._write_resume(data)
+
+    def resume_limit_reason(self) -> str | None:
+        if self.resume_data is None:
+            return None
+        if self.resume_attempts >= RESUME_RETRY_LIMIT:
+            return f"saved run reached the retry limit ({RESUME_RETRY_LIMIT})"
+        if self.resume_created_at is not None and (time.time() - self.resume_created_at) >= RESUME_MAX_AGE_SECONDS:
+            hours = RESUME_MAX_AGE_SECONDS // 3600
+            return f"saved run exceeded the {hours}h age limit"
+        return None
+
+    def can_defer(self) -> bool:
+        return self.resume_data is not None and self.resume_limit_reason() is None
+
+    def exhaustion_reason(self, error: str | None = None) -> str:
+        reason = self.resume_limit_reason() or "saved run could not be retried"
+        return f"{reason}: {error}" if error else reason
+
     def defer(self, error: str) -> None:
         self.retry_error = error
-        self.ev.add("resume-pending", issue=self.number, head=self.facts.head, error=error)
+        if self.resume_data is not None:
+            if self.resume_created_at is None:
+                self.resume_created_at = time.time()
+            self._write_resume({
+                **self.resume_data,
+                "createdAt": self.resume_created_at,
+                "resumeAttempts": self.resume_attempts,
+                "yieldToOther": self.is_resuming,
+                "lastError": error[-500:],
+            })
+        self.ev.add("resume-pending", issue=self.number, head=self.facts.head,
+                    attempts=self.resume_attempts, error=error)
 
     def resume(self, issue: dict, data: dict) -> bool:
         self.resume_data = data
+        self.is_resuming = True
+        self.resume_created_at = _checkpoint_created_at(self.resume_path, data)
+        expired_before = checkpoint_expired(self.resume_path, data)
+        self.resume_attempts = _checkpoint_attempts(data) + 1
         if (data["repo"], data["issue"], data["branch"]) != (self.cfg["repo"], self.number, self.branch):
             raise RuntimeError("the saved factory run belongs to a different issue or repository")
         self.facts = Facts(**data["facts"])
@@ -113,16 +206,41 @@ class Run:
         if not pr and phase == "review":
             raise RuntimeError("the previously published PR could not be found")
         labels = self.cfg["labels"]
-        held = set(self.cfg["skipLabels"]) | {labels["help"]}
+        blocking_labels = set(self.cfg["skipLabels"])
+        if phase != "finish":
+            blocking_labels.add(labels["help"])
         current_labels = set(issue["labels"]) | set((pr or {}).get("labels", []))
-        if current_labels.intersection(self.cfg["skipLabels"]) or (
-                phase != "finish" and current_labels.intersection(held)):
-            self.resume_path.unlink(missing_ok=True)
-            self.ev.add("resume-stopped", issue=self.number, reason="a label stops automatic work")
+        stopping = sorted(current_labels.intersection(blocking_labels))
+        if stopping:
+            if pr:
+                self.record["pr"] = pr["url"]
+            reason = f"resume stopped by label(s): {', '.join(stopping)}"
+            self.ev.add("resume-stopped", issue=self.number, phase=phase, labels=stopping, reason=reason)
+            label_error = None if self.dry else self.gh.relabel(self.number, [], [labels["working"]])
+            if label_error and self.can_defer() and NETWORK_FAILURE.search(label_error):
+                self.defer(label_error)
+            else:
+                self.resume_path.unlink(missing_ok=True)
+            self.record.update({
+                "finished": time.strftime("%Y%m%d-%H%M%S"),
+                "outcome": "resume-stopped",
+                "reason": reason,
+                "stoppingLabels": stopping,
+                "facts": asdict(self.facts),
+                "events": self.ev.items,
+                "githubErrors": self.gh.errors,
+            })
+            out = self.write_record()
+            print(f"resume stopped ({', '.join(stopping)}): {out}")
             return False
         self.pr = pr
         if pr:
             self.record["pr"] = pr["url"]
+        if expired_before:
+            last_error = data.get("lastError")
+            self.facts.stopped_by = f"{expired_before} (last error: {last_error})" if last_error else expired_before
+            self.ev.add("resume-expired", issue=self.number, phase=phase, reason=self.facts.stopped_by)
+            return True
         self.ev.add("resume", phase=phase, issue=self.number, head=head, pr=self.record.get("pr"))
         if phase == "finish":
             self.replaying_finish = True
@@ -451,6 +569,15 @@ class Run:
         while True:
             head = self.facts.head
             rev = qodo.wait_pr_review(self.cfg["tools"]["qodo"], self.pr["url"], head, lim["prReviewTimeoutMinutes"])
+            if rev.get("timed_out") and rev.get("read_failed"):
+                error = "Qodo PR review read failed through the review timeout"
+                self.ev.add("pr-review", round=self.facts.review_rounds, status="read_failed", error=error)
+                if self.can_defer():
+                    self.defer(error)
+                    return
+                if self.resume_data:
+                    self.facts.stopped_by = self.exhaustion_reason(error)
+                    return
             session = rev.get("review_session") or {}
             self.facts.review_status = session.get("status") if session.get("commit_sha") == head else (
                 "not started on the head" if not rev.get("timed_out") else "timed out")
@@ -458,7 +585,7 @@ class Run:
             self.facts.review_complete = session.get("review_complete") if session.get("commit_sha") == head else None
             self.facts.findings = rev.get("findings") or []
             self.facts.ci_state = self.wait_ci(head, lim["ciTimeoutMinutes"])
-            if self.resume_data and self.facts.ci_state == "error" and self.gh.errors:
+            if self.can_defer() and self.facts.ci_state == "error" and self.gh.errors:
                 if NETWORK_FAILURE.search(self.gh.errors[-1]):
                     self.defer(self.gh.errors[-1])
                     return
@@ -600,24 +727,28 @@ class Run:
                     self.facts.stopped_by = self.facts.stopped_by or "the PR head moved outside the factory"
                     if self.resume_data:
                         self.pr = None
+                elif remote and "labels" in remote:
+                    self.pr = {**self.pr, "labels": remote["labels"]}
             except Exception as e:
                 self.gh.errors.append(f"look up PR for {self.branch}: {e}")
-                if self.resume_data and NETWORK_FAILURE.search(str(e)):
+                if self.can_defer() and NETWORK_FAILURE.search(str(e)):
                     if self.resume_data["phase"] != "publish":
                         self.save_resume("finish")
                     self.defer(str(e))
                     return 1
-                self.facts.stopped_by = self.facts.stopped_by or "the final PR head could not be verified"
+                self.facts.stopped_by = self.facts.stopped_by or (
+                    self.exhaustion_reason(str(e)) if self.resume_data and not self.can_defer()
+                    else "the final PR head could not be verified"
+                )
                 if self.resume_data:
                     self.pr = None
         v = judge(self.facts)
         self.record.update({"finished": time.strftime("%Y%m%d-%H%M%S"), "verdict": v.verdict,
                             "reasons": v.reasons, "forHuman": v.for_human, "facts": asdict(self.facts),
                             "events": self.ev.items})
-        runs = self.home / "runs"
-        runs.mkdir(parents=True, exist_ok=True)
-        out = runs / f"{self.number}-{self.stamp}.json"
+        out = self.record_path()
         L = self.cfg["labels"]
+        handoff_failed = False
         if not self.dry:
             if self.resume_data:
                 self.save_resume("finish")
@@ -627,33 +758,50 @@ class Run:
             if self.pr:
                 lines += ["", f"PR: {self.pr['url']}"]
             lines += ["", self.facts.report(), "", f"Run record: `{out.name}`"]
-            if not self.replaying_finish:
-                self.gh.comment(self.number, "\n".join(lines))
             done = v.verdict == "READY"
+            if not self.replaying_finish or not done:
+                self.gh.comment(self.number, "\n".join(lines))
             remove = [L["working"], L["trigger"]] if self.remove_trigger else [L["working"]]
-            label_error = self.gh.relabel(self.number, [L["done"] if done else L["help"]], remove)
-            if self.pr and (not self.resume_data or not label_error):
-                # READY hands the PR to the poller; anything else stays with a person.
-                if done:
-                    label_error = self.gh.relabel(self.pr["number"], [L["handoff"]], [])
-                    if label_error and not self.resume_data:
-                        # The poller skips issue branches without the label, so a person must hand it over.
-                        self.gh.relabel(self.pr["number"], [L["help"]], [])
+            label_error = None
+            if done and self.pr:
+                # Hand the PR to the poller before marking the issue done, so the issue is never
+                # marked done while the PR remains invisible to watch_prs.py.
+                pr_remove = [L["help"]] if L["help"] in (self.pr.get("labels") or []) else []
+                label_error = self.gh.relabel(self.pr["number"], [L["handoff"]], pr_remove)
+                if label_error:
+                    handoff_failed = True
+                    # The poller skips issue branches without the label, so a person must hand it over.
+                    self.gh.relabel(self.pr["number"], [L["help"]], [])
+                    if not (self.resume_data and self.resume_data.get("handoffNotified")):
+                        before_errors = len(self.gh.errors)
                         self.gh.comment(self.pr["number"],
                                         f"### Factory could not hand this PR to the poller\n\n{label_error}\n\n"
                                         f"Add `{L['handoff']}` and remove `{L['help']}` to let the poller review and merge it.",
                                         pull_request=True)
+                        if self.resume_data and len(self.gh.errors) == before_errors:
+                            self.save_resume("finish", handoffNotified=True)
+                    if not self.can_defer():
+                        if self.resume_data and self.replaying_finish:
+                            self.gh.comment(self.number,
+                                            f"### Factory hand-off stopped: **NEEDS_HUMAN**\n\n"
+                                            f"- {self.exhaustion_reason(label_error)}\n\n"
+                                            f"PR: {self.pr['url']}\n\nRun record: `{out.name}`")
+                        self.gh.relabel(self.number, [L["help"]], remove)
                 else:
+                    label_error = self.gh.relabel(self.number, [L["done"]], remove)
+            else:
+                label_error = self.gh.relabel(self.number, [L["done"] if done else L["help"]], remove)
+                if self.pr and (not self.resume_data or not label_error):
                     label_error = self.gh.relabel(self.pr["number"], [L["help"]], [])
             if self.resume_data:
-                if label_error and NETWORK_FAILURE.search(label_error):
+                if self.can_defer() and (handoff_failed or (label_error and NETWORK_FAILURE.search(label_error))):
                     self.defer(label_error)
                 else:
                     self.resume_path.unlink(missing_ok=True)
         self.record["githubErrors"] = self.gh.errors
-        out.write_text(json.dumps(self.record, indent=2, ensure_ascii=False), encoding="utf-8")
+        self.write_record()
         print(f"verdict {v.verdict}: {out}")
-        return 1 if self.gh.errors else 0
+        return 1 if (self.gh.errors or self.retry_error or handoff_failed) else 0
 
 
 def claimable(tickets: list[dict], cfg: dict) -> list[int]:
@@ -672,14 +820,49 @@ def next_ticket(gh: GitHub, cfg: dict) -> int | None:
     return None
 
 
+def saved_checkpoints(resumes: Path) -> list[Path]:
+    return sorted((p for p in resumes.glob("*.json") if p.stem.isdecimal()), key=lambda p: int(p.stem))
+
+
+def _clear_yield(path: Path, data: dict) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({**data, "yieldToOther": False}, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def pick_next_issue(resumes: Path, gh: GitHub, cfg: dict) -> int | None:
+    """Choose the next issue for `--next`: numeric order for saved checkpoints, yielding after a
+    failed retry so one stuck checkpoint cannot starve new tickets."""
+    ready: list[int] = []
+    yielding: list[tuple[Path, dict]] = []
+    for path in saved_checkpoints(resumes):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not data:
+                raise ValueError("expected a saved run object")
+        except (OSError, ValueError):
+            ready.append(int(path.stem))
+            continue
+        if data.get("yieldToOther") and checkpoint_expired(path, data) is None:
+            yielding.append((path, data))
+        else:
+            ready.append(int(path.stem))
+    if ready:
+        return ready[0]
+    if yielding:
+        for path, data in yielding:
+            _clear_yield(path, data)
+        return next_ticket(gh, cfg) or int(yielding[0][0].stem)
+    return next_ticket(gh, cfg)
+
+
 def process_ticket(a: argparse.Namespace, cfg: dict) -> int:
     gh = GitHub(cfg["repo"])
     resumes = Path(cfg["home"]) / "resume"
     if a.next and not a.issue:
         if not cfg.get("autoClaimIssues", False):
             return 0
-        saved = [] if a.dry else sorted(p for p in resumes.glob("*.json") if p.stem.isdecimal())
-        a.issue = int(saved[0].stem) if saved else next_ticket(gh, cfg)
+        a.issue = next_ticket(gh, cfg) if a.dry else pick_next_issue(resumes, gh, cfg)
         if not a.issue:
             return 0
     if not a.issue:
@@ -712,12 +895,15 @@ def process_ticket(a: argparse.Namespace, cfg: dict) -> int:
     try:
         if saved:
             if not run.resume(issue, saved):
-                return 0
+                return 1 if (run.gh.errors or run.retry_error) else 0
         else:
             run.go(issue)
     except Exception as e:  # the ticket must never stay stuck in agent-working
-        if run.resume_data and (isinstance(e, PublicationPending) or NETWORK_FAILURE.search(str(e))):
+        if run.can_defer() and (isinstance(e, PublicationPending) or NETWORK_FAILURE.search(str(e))):
             run.defer(str(e))
+        elif run.resume_data and not run.can_defer() and (
+                isinstance(e, PublicationPending) or NETWORK_FAILURE.search(str(e))):
+            run.facts.stopped_by = run.exhaustion_reason(str(e))
         else:
             run.facts.stopped_by = f"the run failed: {e}"
         run.ev.add("error", trace=traceback.format_exc()[-3000:])

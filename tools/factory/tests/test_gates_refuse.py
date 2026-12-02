@@ -18,6 +18,7 @@ sys.path.insert(0, str(FACTORY))
 
 import agent
 import checks
+import github
 import perf
 import qodo
 import ticket
@@ -169,6 +170,29 @@ def refuses_perf_check(status="pass", error=None, issue_job_running=False):
                 return check() != (None, None)
             with lane_lock(Path(tmp), "issue"):
                 return check() != (None, None)
+
+
+def pub_row(**kw):
+    row = {
+        "number": 9, "url": "https://example.invalid/pr/9", "state": "OPEN", "isDraft": False,
+        "headRefName": "agent/issue-7", "headRefOid": HEAD, "baseRefName": "master",
+        "headRepository": {"id": "R_1", "name": "Project.Keynes"},
+        "headRepositoryOwner": {"id": "U_1", "login": "hrhgit"},
+        "isCrossRepository": False, "labels": [],
+    }
+    row.update(kw)
+    return row
+
+
+def refuses_publication_pr(payload, *, number=9, expect_none=False):
+    """Call the real GitHub.publication_pr validator; True when it refuses the payload."""
+    gh = github.GitHub("hrhgit/Project.Keynes")
+    with patch("github.must", return_value=json.dumps(payload)):
+        try:
+            found = gh.publication_pr("agent/issue-7", "master", number)
+        except RuntimeError:
+            return not expect_none
+    return expect_none and found is None
 
 
 # name -> list of (description, callable returning True when the gate refused the input)
@@ -353,9 +377,75 @@ GATES = {
          lambda: watch_prs.skip_before_review(pr(headRefOid=HEAD),
                                               watch_prs.PrState(gave_up_at=HEAD, reason="disputed High"), CFG) is not None),
     ],
+    "publication_pr": [
+        ("a closed PR looked up by number", lambda: refuses_publication_pr(pub_row(state="CLOSED"), number=9)),
+        ("a closed PR found by branch list", lambda: refuses_publication_pr([pub_row(state="CLOSED")], number=None)),
+        ("a merged PR", lambda: refuses_publication_pr(pub_row(state="MERGED"), number=9)),
+        ("a draft PR", lambda: refuses_publication_pr(pub_row(isDraft=True), number=9)),
+        ("missing isDraft flag", lambda: refuses_publication_pr(pub_row(isDraft=None), number=9)),
+        ("a PR targeting a different base branch", lambda: refuses_publication_pr(pub_row(baseRefName="develop"), number=9)),
+        ("a cross-repository PR looked up by number",
+         lambda: refuses_publication_pr(pub_row(isCrossRepository=True), number=9)),
+        ("a cross-repository PR in a branch list is not matched",
+         lambda: refuses_publication_pr([pub_row(isCrossRepository=True)], number=None, expect_none=True)),
+        ("a PR owned by another user or org",
+         lambda: refuses_publication_pr(pub_row(headRepositoryOwner={"id": "U_2", "login": "other"}), number=9)),
+        ("a PR from another repository name",
+         lambda: refuses_publication_pr(pub_row(headRepository={"id": "R_2", "name": "Other"}), number=9)),
+        ("a PR with null headRepository (deleted fork)",
+         lambda: refuses_publication_pr(pub_row(headRepository=None), number=9)),
+        ("a PR whose nameWithOwner disagrees with repo",
+         lambda: refuses_publication_pr(
+             pub_row(headRepository={"id": "R_1", "name": "Project.Keynes", "nameWithOwner": "other/Project.Keynes"}),
+             number=9)),
+        ("two open PRs on the same branch (ambiguous)",
+         lambda: refuses_publication_pr([pub_row(number=9), pub_row(number=10)], number=None)),
+        ("two closed PRs on the same branch (ambiguous)",
+         lambda: refuses_publication_pr([pub_row(number=9, state="CLOSED"), pub_row(number=10, state="CLOSED")],
+                                        number=None)),
+        ("a PR whose number differs from the saved PR number",
+         lambda: refuses_publication_pr(pub_row(number=10), number=9)),
+        ("a PR from a different head branch",
+         lambda: refuses_publication_pr(pub_row(headRefName="agent/issue-99"), number=9)),
+    ],
+    "plan_complete": [
+        ("a plan missing a required section",
+         lambda: agent.plan_complete("## Fit\nx\n## Reuse\nx\n## Affected\nx\n## Plan\nx\n## Checks\nnone\n")
+                 == ["questions"]),
+        ("required headings inside a Markdown code fence do not satisfy completeness",
+         lambda: agent.plan_complete("## Fit\nx\n## Reuse\nx\n## Affected\nx\n## Plan\n```md\n## Checks\n## Questions\n```\n")
+                 == ["checks", "questions"]),
+        ("an unclosed code fence prevents later headings from counting as sections",
+         lambda: agent.plan_complete(
+             "## Fit\nx\n## Reuse\nx\n## Affected\nx\n## Plan\nx\n## Checks\n```text\ntools/ci/a.py\n## Questions\nnone\n")
+                 == ["questions"]),
+    ],
+    "plan_checks": [
+        ("a Checks heading inside a code fence in another section is ignored",
+         lambda: agent.plan_checks("## Plan\n```md\n## Checks\n- tools/ci/check_save_contracts.py\n```\n") == []),
+        ("a shorter closing fence cannot hide forbidden commands or fake headings inside Checks",
+         lambda: {"## Questions", "echo blocked"} <= set(agent.plan_checks(
+             "## Checks\n````text\ntools/ci/check_save_contracts.py\n```\n## Questions\necho blocked\n````\n## Questions\nnone\n"))),
+        ("an unclosed fence inside Checks keeps trailing heading text for allowlist rejection",
+         lambda: "## Questions" in agent.plan_checks("## Checks\n```text\ntools/ci/a.py\n## Questions\nnone\n")),
+    ],
+    "plan_questions": [
+        ("an open question under Questions is reported",
+         lambda: agent.plan_questions("## Questions\n- Should we change the schema?\n") == ["Should we change the schema?"]),
+        ("a fenced question under Questions is not hidden",
+         lambda: agent.plan_questions("## Questions\n```text\nShould we change the schema?\n```\n")
+                 == ["Should we change the schema?"]),
+        ("a fenced Questions example with none does not mask a real question",
+         lambda: agent.plan_questions("## Plan\n```md\n## Questions\nnone\n```\n## Questions\n- Real blocker?\n")
+                 == ["Real blocker?"]),
+    ],
 }
 
-NAME_PARTS = ("perf_check", "matches", "touching", "scope", "gate", "parse", "classify", "validate", "allowed", "native_line", "extra_checks", "unknown_findings", "preflight", "decide", "judge")
+NAME_PARTS = (
+    "perf_check", "matches", "touching", "scope", "gate", "parse", "classify", "validate",
+    "allowed", "native_line", "extra_checks", "unknown_findings", "preflight", "decide", "judge",
+    "publication_pr", "plan_",
+)
 EXEMPT = {"gate": "registered as ticket.gate"}
 
 
@@ -382,6 +472,13 @@ class GatesRefuse(unittest.TestCase):
         self.assertFalse(merge_refused())
         self.assertFalse(judge_refused())
         self.assertTrue(qodo.dispute_dismiss_allowed({"id": "f", "action_level": "remediation_recommended"}, CFG))
+        self.assertFalse(refuses_publication_pr(pub_row(), number=9))
+        self.assertFalse(refuses_publication_pr([pub_row()], number=None))
+        clean_plan = ("## Fit\nx\n## Reuse\nx\n## Affected\nx\n## Plan\nx\n"
+                      "## Checks\n- tools/ci/check_save_contracts.py\n## Questions\nnone\n")
+        self.assertEqual(agent.plan_complete(clean_plan), [])
+        self.assertEqual(agent.plan_checks(clean_plan), ["tools/ci/check_save_contracts.py"])
+        self.assertEqual(agent.plan_questions(clean_plan), [])
 
     def test_every_gate_function_is_registered(self):
         missing = sorted(gate_functions() - set(GATES) - set(KNOWN_UNLISTED))
