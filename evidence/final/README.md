@@ -20,3 +20,5 @@ Run 3 (`factory-run3-101.json`, `factory-poll-101.jsonl`): plan → implementati
 |---|---|
 | `setup-run1-codex.md` | Fresh Codex session, clean clone of `42440f537`, README only. Quick checks passed; found no macOS full-build path in the README, a stale test count, and that `godot --script` before the first import prints `DCWorldExt not declared` yet exits 0 (`setup-run1-direct-godot-script.log`). |
 | `setup-run2-agy.md` | Fresh Antigravity (Gemini) session, clean clone of the fixed README branch ([PR #102](https://github.com/hrhgit/Project.Keynes/pull/102)). No workarounds; 130 PASS / 0 FAIL (`setup-run2-regression_full.log`), one-test command PASS (`setup-run2-single_test.log`). |
+
+`pr104-review-merge.png`: logged-out capture of PR #104 (Dec 2, ~01:30 PST): Qodo review 0/0/0, Qodo approved label, factory merge and its merge note.
