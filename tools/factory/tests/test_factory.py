@@ -364,3 +364,46 @@ class ReviewRulesPromptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LogNameTest(unittest.TestCase):
+    """A check named after a long command must still get a log file it can open."""
+
+    def test_short_names_keep_their_old_form(self):
+        self.assertEqual(checks.log_name("static:check_doc_links.py"), "static_check_doc_links.py.log")
+
+    def test_long_names_fit_and_stay_distinct(self):
+        tests = " ".join(f"tests/runtime/runtime_economy_case_{i}_test.gd" for i in range(5))
+        a = checks.log_name(f"extra:tools/ci/run_regression_checks.py {tests}")
+        b = checks.log_name(f"extra:tools/ci/run_regression_checks.py {tests} tests/x_test.gd")
+        self.assertLessEqual(len(a.encode("utf-8")), checks.LOG_NAME_MAX + len(".log"))
+        self.assertNotEqual(a, b)
+        self.assertTrue(a.startswith("extra_tools_ci_run_regression_checks.py_"))
+
+    def test_runner_opens_the_log_for_a_long_check_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            runner = checks.Runner.__new__(checks.Runner)
+            runner.logdir, runner.workdir, runner.env, runner.timeout = Path(root), root, {}, 30
+            name = "extra:" + "tests/runtime/a_very_long_regression_test_name.gd " * 8
+            result = runner._run(name, [sys.executable, "-c", "print('ok')"])
+            self.assertTrue(result["ok"])
+            self.assertTrue(Path(result["log"]).is_file())
+
+
+class RunnerCheckoutTest(unittest.TestCase):
+    """The poller runs the factory from a sparse checkout. Every repository file the
+    factory reads at run time must be inside one of its patterns."""
+
+    def test_sparse_patterns_cover_files_the_factory_reads(self):
+        script = (FACTORY / "poll.sh").read_text(encoding="utf-8")
+        line = next(l for l in script.splitlines() if "sparse-checkout set" in l)
+        patterns = re.findall(r"'(/[^']+/)'", line)
+        repo = FACTORY.parents[1]
+        for needed in (agent.REVIEW_RULES, FACTORY / "run.py"):
+            rel = "/" + needed.relative_to(repo).as_posix()
+            self.assertTrue(any(rel.startswith(p) for p in patterns), f"{rel} is outside {patterns}")
+
+    def test_patterns_are_applied_on_every_poll(self):
+        script = (FACTORY / "poll.sh").read_text(encoding="utf-8").splitlines()
+        i = next(n for n, l in enumerate(script) if "sparse-checkout set" in l)
+        self.assertFalse(script[i].startswith("  "), "sparse patterns must not be set only when the runner is created")

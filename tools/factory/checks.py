@@ -17,6 +17,20 @@ from verdict import NativeFacts
 GUARD_LIST = re.compile(r"for guard in (.*?); do", re.S)
 NATIVE_REBUILD = "native-rebuild"
 NATIVE_IMPORT = "native-import"
+# File systems cap a name at 255 bytes. A check named after a long command
+# (an extra check listing several test paths) would otherwise fail to open
+# its log and crash the run.
+LOG_NAME_MAX = 120
+
+
+def log_name(name: str) -> str:
+    """A short, distinct file name for a check's log. Long names keep a readable
+    prefix and end with a hash of the full name, so two checks never share a log."""
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
+    if len(safe) <= LOG_NAME_MAX:
+        return f"{safe}.log"
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
+    return f"{safe[:LOG_NAME_MAX - 13]}_{digest}.log"
 
 
 def runtime_name(library: str) -> str:
@@ -110,7 +124,7 @@ class Runner:
             self._require_path(args[0])
 
     def _run(self, name: str, args: list[str], cwd: str | None = None, *, env: dict | None = None) -> dict:
-        log = str(self.logdir / f"{re.sub(r'[^A-Za-z0-9_.-]+', '_', name)}.log")
+        log = str(self.logdir / log_name(name))
         started = time.time()
         r = sh(args, cwd=cwd or self.workdir, timeout=self.timeout, log=log, env={**self.env, **(env or {})})
         return {"name": name, "ok": r.ok, "code": r.code, "log": log,
