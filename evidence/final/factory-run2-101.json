@@ -1,0 +1,76 @@
+{
+  "issue": 101,
+  "started": "20261201-195531",
+  "branch": "agent/issue-101",
+  "base": "42440f5378c3ec6e7c6e8d7ac810518e14e096bd",
+  "extraChecks": {
+    "run": [
+      "tools/ci/check_golden_determinism.py --runs 3",
+      "tools/ci/run_regression_checks.py tests/runtime/runtime_economy_opcode_ack_test.gd tests/runtime/runtime_economy_pod_test.gd tests/runtime/runtime_economy_parity_test.gd tests/runtime/runtime_economy_authority_soak_test.gd tests/military/army_personnel_lane_admission_test.gd"
+    ],
+    "rejected": [],
+    "alreadyRun": []
+  },
+  "finished": "20261201-201136",
+  "verdict": "NEEDS_HUMAN",
+  "reasons": [
+    "the run failed: [Errno 63] File name too long: '~/.keynes-factory/logs/101-20261201-195531/checks-base-extra/extra_tools_ci_run_regression_checks.py_tests_runtime_runtime_economy_opcode_ack_test.gd_tests_runtime_runtime_economy_pod_test.gd_tests_runtime_runtime_economy_parity_test.gd_tests_runtime_runtime_economy_authority_soak_test.gd_tests_military_army_personnel_lane_admission_test.gd.log'"
+  ],
+  "forHuman": [],
+  "facts": {
+    "native_changed": false,
+    "native_rebuilt": false,
+    "native_runtime_ok": false,
+    "head": null,
+    "stopped_by": "the run failed: [Errno 63] File name too long: '~/.keynes-factory/logs/101-20261201-195531/checks-base-extra/extra_tools_ci_run_regression_checks.py_tests_runtime_runtime_economy_opcode_ack_test.gd_tests_runtime_runtime_economy_pod_test.gd_tests_runtime_runtime_economy_parity_test.gd_tests_runtime_runtime_economy_authority_soak_test.gd_tests_military_army_personnel_lane_admission_test.gd.log'",
+    "plan_questions": [],
+    "rejected_checks": [],
+    "native_requested": false,
+    "disagreements": [],
+    "accepted_disputes": [],
+    "base_failures": [],
+    "base_extra_failures": [],
+    "checks_sha": null,
+    "new_failures": [],
+    "human_paths": [],
+    "local_blocking": [],
+    "local_review_incomplete": false,
+    "review_status": null,
+    "review_complete": null,
+    "review_sha": null,
+    "findings": [],
+    "review_rounds": 0,
+    "review_round_limit": 3,
+    "review_stalled": false,
+    "ci_state": null
+  },
+  "events": [
+    {
+      "at": "2026-12-01T19:55:31-0800",
+      "step": "G0",
+      "errors": []
+    },
+    {
+      "at": "2026-12-01T19:55:34-0800",
+      "step": "worktree",
+      "base": "42440f5378c3ec6e7c6e8d7ac810518e14e096bd"
+    },
+    {
+      "at": "2026-12-01T20:02:36-0800",
+      "step": "base-checks",
+      "failed": []
+    },
+    {
+      "at": "2026-12-01T20:09:40-0800",
+      "step": "plan",
+      "ok": true,
+      "missing": []
+    },
+    {
+      "at": "2026-12-01T20:11:36-0800",
+      "step": "error",
+      "trace": "Traceback (most recent call last):\n  File \"~/.keynes-factory/runner/tools/factory/run.py\", line 539, in process_ticket\n    run.go(issue)\n    ~~~~~~^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/run.py\", line 423, in go\n    checks.Runner(cfg, self.workdir, self.path(\"checks-base-extra\")).run_extras(extra))\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/checks.py\", line 184, in run_extras\n    results.append(run_check(f\"extra:{cmd}\", args))\n                   ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/checks.py\", line 176, in <lambda>\n    run_check = run_check or (lambda name, args, cwd=None: self._run(name, args, cwd))\n                                                           ~~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/checks.py\", line 115, in _run\n    r = sh(args, cwd=cwd or self.workdir, timeout=self.timeout, log=log, env={**self.env, **(env or {})})\n  File \"~/.keynes-factory/runner/tools/factory/common.py\", line 80, in sh\n    with open(log, \"w\", encoding=\"utf-8\") as fh:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nOSError: [Errno 63] File name too long: '~/.keynes-factory/logs/101-20261201-195531/checks-base-extra/extra_tools_ci_run_regression_checks.py_tests_runtime_runtime_economy_opcode_ack_test.gd_tests_runtime_runtime_economy_pod_test.gd_tests_runtime_runtime_economy_parity_test.gd_tests_runtime_runtime_economy_authority_soak_test.gd_tests_military_army_personnel_lane_admission_test.gd.log'\n"
+    }
+  ],
+  "githubErrors": []
+}

@@ -1,0 +1,430 @@
+size ratchet: 1420 files, 0 violations, 0 growth warnings
+Country direct writes remaining: 0
+C++ dependencies: 603 reference keys (429 debt keys), header_exposed=483, total=2159, 0 violations
+cross-domain inventory: 30 pairs, 0 violations
+runtime advancers: 8 entries, 2 fields, 0 catchup methods, 0 violations
+Runtime switches: {"switches": 97, "reads": 152, "fault_names": 46, "fault_calls": 27, "raw_reads": 0, "unregistered_dynamic": 0}; 0 violations
+committed views: 9 guarded edges, 0 violations
+save contracts: 2 script owners + 12 C++ domains, 0 violations
+module contracts: 12 modules, 9 reviewed reads, 0 violations
+Resolve/Apply: 3 queues, 3 Apply surfaces, 0 violations
+module API: 4 modules (country: 0 legacy, 35 roots; economy: 0 legacy, 40 roots; military: 0 legacy, 4 roots; modifier: 0 legacy, 10 roots), 7 shared contract headers, 0 violations
+skill mirrors: 37 skills, 0 drifting files, 0 violations
+doc links ok; 8 known dead links remain in the baseline
+module map: 0 violations
+world_ext bindings: 673 (economy 117, country 95, runtime 87, climate 76, core 49, effect 39, modifier 37, military 36, ideology 31, trigger 24, visual 23, generation 19, events 17, demo 16, bake_encoders 7); 0 problems
+world_ext binding guard: 15 modules; 0 problems
+can tighten baseline: Project/project-keynes/scripts/game/map_runtime_bridge.gd: economy: 4 -> 3
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_daily_adapter_part1.gd: economy: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_daily_adapter_part2.gd: ideology: 2 -> 0
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_generation_adapter.gd: ideology: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/geography/map_generation/terrain_gen.gd: core: 3 -> 2
+can tighten baseline: Project/project-keynes/scripts/main/debug_tools.gd: core: 16 -> 0
+can tighten baseline: Project/project-keynes/scripts/simulation/systems/bio_occupancy_daily_system.gd: visual: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/ui/tile_data_recorder.gd: demo: 1 -> 0
+script native access guard: 798 scripts; 767 native references; 28 files / 50 file-module pairs / 113 cross-module references; 0 problems
+...refusing to write a looser baseline; fix these links first:
+  docs/x.md:1: dead link gone.md
+...........runtime control wakeup: PASS (32 controlled wait transitions)
+.............................................
+----------------------------------------------------------------------
+Ran 59 tests in 5.780s
+
+OK
+::error file=docs/x.md,line=1::docs/x.md:1: dead link gone.md
+baseline holds 1 dead links
+doc links ok; 1 known dead links remain in the baseline
+stale baseline entry (run --write-baseline): docs/x.md -> gone.md: baseline 1, now 0
+baseline holds 0 dead links
+::error::1 tracked docs/ Markdown files are not in the work tree, e.g. docs/sparse/left-out.md; check out all of docs/**/*.md
+..............
+----------------------------------------------------------------------
+Ran 14 tests in 0.004s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.006s
+
+OK
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.007s
+
+OK
+Published 8 days from 2 identical runs at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: /var/folders/00/9s1cvf5n6l909fsq36vfmsw00000gn/T/tmp4jvg_2w6/site
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.006s
+
+OK
+Running import
+PASS import; exit=0; shutdown leak messages=0; 48.5s; log=<tmp>
+Running save_repository_test
+Running era_advancement_panel_test
+save repository: 26 checks, 0 failures
+PASS save_repository_test; exit=0; shutdown leak messages=0; 6.9s; log=<tmp>
+Running save_container_validation_test
+save listing (four 16 MiB payloads): headers=0.577 ms full=276.773 ms
+save container validation: 64 checks, 0 failures
+PASS save_container_validation_test; exit=0; shutdown leak messages=0; 6.8s; log=<tmp>
+Running narrative_ai_credentials_test
+narrative credentials: 7 checks, 0 failures
+PASS narrative_ai_credentials_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running ideology_execution_contract_manifest_test
+original: valid=True; errors=0; first_difference_path=None
+original: valid=True; errors=0; first_difference_path=None
+=== 11.5 execution contract manifest: 40 checks, 0 failures ===
+PASS ideology_execution_contract_manifest_test; exit=0; shutdown leak messages=0; 6.1s; log=<tmp>
+Running economy_test_bootstrap_test
+PASS era_advancement_panel_test; exit=0; shutdown leak messages=0; 26.1s; log=<tmp>
+Running annual_report_ui_test
+PASS economy_test_bootstrap_test; exit=0; shutdown leak messages=0; 15.4s; log=<tmp>
+Running era_advancement_service_test
+replay: valid=True; errors=0; first_difference_path=None
+replay: valid=True; errors=0; first_difference_path=None
+PASS annual_report_ui_test; exit=0; shutdown leak messages=0; 29.2s; log=<tmp>
+Running ideology_draw_flow_test
+checkpoint: valid=True; errors=0; first_difference_path=None
+background daily self-sufficiency: 705 checks, 0 unexpected failures
+PASS era_advancement_service_test; exit=0; shutdown leak messages=0; 28.6s; log=<tmp>
+Running player_controller_contract_test
+checkpoint: valid=True; errors=0; first_difference_path=None
+PASS player_controller_contract_test; exit=0; shutdown leak messages=0; 12.0s; log=<tmp>
+Running player_command_authority_test
+resume: valid=True; errors=0; first_difference_path=None
+resume: valid=True; errors=0; first_difference_path=None
+PASS annual_autosave; 92.4s
+Running inspector_live_patch_test
+background daily self-sufficiency: 61 checks, 0 unexpected failures
+PASS ideology_draw_flow_test; exit=0; shutdown leak messages=0; 42.5s; log=<tmp>
+Running building_visual_catalog_test
+PASS inspector_live_patch_test; exit=0; shutdown leak messages=0; 10.1s; log=<tmp>
+Running vegetation_family_layer_test
+player command authority: 85 checks, 0 failures
+PASS player_command_authority_test; exit=0; shutdown leak messages=0; 23.8s; log=<tmp>
+Running veg_variant_parity_probe
+PASS building_visual_catalog_test; exit=0; shutdown leak messages=0; 7.0s; log=<tmp>
+Running terrain_draw_coverage_test
+original: valid=True; errors=0; first_difference_path=None
+=== vegetation family layer: 17 checks, 0 failures ===
+PASS vegetation_family_layer_test; exit=0; shutdown leak messages=0; 6.3s; log=<tmp>
+Running terrain_render_scale_test
+terrain draw coverage: 25 checks, 0 failures
+PASS terrain_draw_coverage_test; exit=0; shutdown leak messages=0; 6.1s; log=<tmp>
+Running detail_fog_culling_test
+PASS veg_variant_parity_probe; exit=0; shutdown leak messages=0; 6.4s; log=<tmp>
+Running visual_tile_native_bake_test
+PASS terrain_render_scale_test; exit=0; shutdown leak messages=0; 6.3s; log=<tmp>
+Running web_water_pass_node_test
+detail fog culling: 14 checks, 0 failures
+PASS detail_fog_culling_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+Running family_workspace_ui_test
+PASS visual_tile_native_bake_test; exit=0; shutdown leak messages=0; 6.3s; log=<tmp>
+Running ui_scene_structure_test
+=== web water pass node: 86 checks, 0 failures ===
+PASS web_water_pass_node_test; exit=0; shutdown leak messages=0; 6.9s; log=<tmp>
+Running cell_board_test
+PASS family_workspace_ui_test; exit=0; shutdown leak messages=0; 7.6s; log=<tmp>
+Running cell_board_toolbar_transition_test
+replay: valid=True; errors=0; first_difference_path=None
+PASS cell_board_test; exit=0; shutdown leak messages=0; 7.5s; log=<tmp>
+Running save_preview_codec_test
+PASS ui_scene_structure_test; exit=0; shutdown leak messages=0; 15.1s; log=<tmp>
+Running game_save_session_test
+PASS cell_board_toolbar_transition_test; exit=0; shutdown leak messages=0; 8.9s; log=<tmp>
+Running runtime_module_registry_test
+save preview codec: 14 checks, 0 failures
+PASS save_preview_codec_test; exit=0; shutdown leak messages=0; 6.0s; log=<tmp>
+Running world_session_test
+save session: 13 checks, 0 failures
+PASS game_save_session_test; exit=0; shutdown leak messages=0; 6.5s; log=<tmp>
+Running world_runtime_host_values_test
+runtime module registry: 25 checks, 0 failures
+PASS runtime_module_registry_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+Running world_runtime_presentation_test
+world session: 29 checks, 0 failures
+PASS world_session_test; exit=0; shutdown leak messages=0; 6.0s; log=<tmp>
+Running independent_presentation_test
+host values: 99 checks, 0 failures
+PASS world_runtime_host_values_test; exit=0; shutdown leak messages=0; 5.8s; log=<tmp>
+Running simulation_presentation_coalescing_test
+host presentation: 84 checks, 0 failures
+PASS world_runtime_presentation_test; exit=0; shutdown leak messages=0; 5.8s; log=<tmp>
+Running world_runtime_preparation_test
+checkpoint: valid=True; errors=0; first_difference_path=None
+PASS simulation_presentation_coalescing_test; exit=0; shutdown leak messages=0; 6.9s; log=<tmp>
+Running world_runtime_restore_preparation_test
+host preparation: 15 checks, 0 failures
+PASS world_runtime_preparation_test; exit=0; shutdown leak messages=0; 6.4s; log=<tmp>
+Running world_runtime_lifecycle_test
+PASS independent_presentation_test; exit=0; shutdown leak messages=0; 10.7s; log=<tmp>
+Running world_runtime_commands_test
+restore preparation: 16 checks, 0 failures
+PASS world_runtime_restore_preparation_test; exit=0; shutdown leak messages=0; 6.3s; log=<tmp>
+Running world_runtime_modifier_writeback_test
+host command/recorder: 368 checks, 0 failures
+PASS world_runtime_commands_test; exit=0; shutdown leak messages=0; 6.3s; log=<tmp>
+Running runtime_clock_binding_test
+world runtime lifecycle: 24 checks, 0 failures
+PASS world_runtime_lifecycle_test; exit=0; shutdown leak messages=0; 6.6s; log=<tmp>
+Running state_module_boundary_test
+modifier writeback: 112 checks, 0 failures
+PASS world_runtime_modifier_writeback_test; exit=0; shutdown leak messages=0; 5.9s; log=<tmp>
+Running module_projection_boundaries_test
+runtime clock binding: 16 checks, 0 failures
+PASS runtime_clock_binding_test; exit=0; shutdown leak messages=0; 5.8s; log=<tmp>
+Running world_state_contracts_test
+state module boundaries: 16 checks, 0 failures
+PASS state_module_boundary_test; exit=0; shutdown leak messages=0; 6.0s; log=<tmp>
+Running bootstrap_owner_allocation_test
+resume: valid=True; errors=0; first_difference_path=None
+save contracts: 43 checks, 0 failures
+PASS world_state_contracts_test; exit=0; shutdown leak messages=0; 5.8s; log=<tmp>
+Running gameplay_start_runtime_test
+[module-projection-boundaries] 28 checks, 0 failures
+PASS module_projection_boundaries_test; exit=0; shutdown leak messages=0; 6.9s; log=<tmp>
+Running player_country_ui_smoke_test
+bootstrap owner allocation: 23 checks, 0 failures
+PASS bootstrap_owner_allocation_test; exit=0; shutdown leak messages=0; 7.3s; log=<tmp>
+Running runtime_worker_stop_lifetime_test
+PASS gameplay_start_runtime_test; exit=0; shutdown leak messages=0; 19.2s; log=<tmp>
+Running runtime_resource_lifetime_test
+runtime worker stop lifetime: 19 checks, 0 failures
+PASS runtime_worker_stop_lifetime_test; exit=0; shutdown leak messages=0; 18.1s; log=<tmp>
+Running runtime_loading_exit_test
+original: valid=True; errors=0; first_difference_path=None
+runtime resource lifetime: 12 checks, 0 failures
+PASS runtime_resource_lifetime_test; exit=0; shutdown leak messages=0; 5.5s; log=<tmp>
+Running native_loading_tasks_test
+PASS player_country_ui_smoke_test; exit=0; shutdown leak messages=0; 30.2s; log=<tmp>
+Running runtime_generation_tick_gate_test
+replay: valid=True; errors=0; first_difference_path=None
+PASS native_loading_tasks_test; exit=0; shutdown leak messages=0; 27.6s; log=<tmp>
+Running loading_catalog_cooperative_test
+PASS runtime_generation_tick_gate_test; exit=0; shutdown leak messages=0; 26.4s; log=<tmp>
+Running loading_snapshot_cancel_test
+runtime loading exit: 21 checks, 0 failures
+PASS runtime_loading_exit_test; exit=0; shutdown leak messages=0; 38.4s; log=<tmp>
+Running natural_resource_init_deposit_test
+checkpoint: valid=True; errors=0; first_difference_path=None
+PASS loading_snapshot_cancel_test; exit=0; shutdown leak messages=0; 5.7s; log=<tmp>
+Running bio_occupancy_pass_test
+=== init deposit summary: 40 checks, 0 failures ===
+PASS natural_resource_init_deposit_test; exit=0; shutdown leak messages=0; 5.8s; log=<tmp>
+Running weather_convergence_metric_test
+=== bio occupancy pass summary: 91 checks, 0 failures ===
+PASS bio_occupancy_pass_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+Running weather_field_solver_test
+=== done: 3 checks, 0 failures ===
+PASS weather_convergence_metric_test; exit=0; shutdown leak messages=0; 5.9s; log=<tmp>
+Running runtime_inline_save_restore_test
+=== done: 31 checks, 0 failures ===
+PASS weather_field_solver_test; exit=0; shutdown leak messages=0; 5.7s; log=<tmp>
+Running runtime_inline_budget_admission_test
+inline save/restore: 116 checks, 0 failures
+PASS runtime_inline_save_restore_test; exit=0; shutdown leak messages=0; 6.6s; log=<tmp>
+Running runtime_executor_boundary_test
+resume: valid=True; errors=0; first_difference_path=None
+executor boundaries: 319 checks, 0 failures
+PASS runtime_executor_boundary_test; exit=0; shutdown leak messages=0; 8.7s; log=<tmp>
+Running runtime_review_military_test
+background daily self-sufficiency: 5 checks, 0 unexpected failures
+PASS runtime_inline_budget_admission_test; exit=0; shutdown leak messages=0; 23.9s; log=<tmp>
+Running runtime_review_research_test
+original: valid=True; errors=0; first_difference_path=None
+background daily self-sufficiency: 60 checks, 0 unexpected failures
+PASS runtime_review_military_test; exit=0; shutdown leak messages=0; 23.7s; log=<tmp>
+Running runtime_review_colonization_test
+PASS loading_catalog_cooperative_test; exit=0; shutdown leak messages=0; 59.0s; log=<tmp>
+Running vision_observation_capacity_test
+replay: valid=True; errors=0; first_difference_path=None
+background daily self-sufficiency: 9 checks, 0 unexpected failures
+PASS runtime_review_research_test; exit=0; shutdown leak messages=0; 24.5s; log=<tmp>
+Running family_effect_ordering_test
+background daily self-sufficiency: 9 checks, 0 unexpected failures
+PASS runtime_review_colonization_test; exit=0; shutdown leak messages=0; 25.4s; log=<tmp>
+Running native_world_handshake_test
+background daily self-sufficiency: 8 checks, 0 unexpected failures
+PASS vision_observation_capacity_test; exit=0; shutdown leak messages=0; 24.6s; log=<tmp>
+Running runtime_world_lifecycle_test
+=== family effect worker forward: 16 checks, 0 failures ===
+PASS family_effect_ordering_test; exit=0; shutdown leak messages=0; 15.0s; log=<tmp>
+Running runtime_world_rules_rebuild_test
+PASS native_world_handshake_test; exit=0; shutdown leak messages=0; 5.6s; log=<tmp>
+Running runtime_inline_coordinator_save_test
+runtime world lifecycle: 128 checks, 0 failures
+PASS runtime_world_lifecycle_test; exit=0; shutdown leak messages=0; 6.6s; log=<tmp>
+Running startup_save_boundary_test
+checkpoint: valid=True; errors=0; first_difference_path=None
+runtime world rules rebuild: 410 checks, 0 failures
+PASS runtime_world_rules_rebuild_test; exit=0; shutdown leak messages=0; 16.4s; log=<tmp>
+Running economy_settlement_save_boundary_test
+economy settlement save boundary: 14 checks, 0 failures
+PASS economy_settlement_save_boundary_test; exit=0; shutdown leak messages=0; 5.1s; log=<tmp>
+Running player_clock_event_test
+resume: valid=True; errors=0; first_difference_path=None
+PASS replay_matrix; 331.1s
+Running ideology_target_selector_test
+ideology target selector: 2 checks, 0 failures
+PASS ideology_target_selector_test; exit=0; shutdown leak messages=0; 4.2s; log=<tmp>
+Running ideology_save_worker_authority_test
+PASS player_clock_event_test; exit=0; shutdown leak messages=0; 5.5s; log=<tmp>
+Running ideology_save_transaction_states_test
+startup save boundary: 46 checks, 0 failures
+PASS startup_save_boundary_test; exit=0; shutdown leak messages=0; 25.8s; log=<tmp>
+Running ideology_save_basis_and_midmaterialize_test
+inline coordinator save: 46 checks, 0 failures
+PASS runtime_inline_coordinator_save_test; exit=0; shutdown leak messages=0; 28.7s; log=<tmp>
+Running ideology_day_continuation_test
+ideology day continuation: 11 checks, 0 failures
+PASS ideology_day_continuation_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running runtime_opinion_input_lifecycle_test
+=== ideology save at structural transaction states (§11.7 time point 2): 320 checks, 0 failures ===
+PASS ideology_save_transaction_states_test; exit=0; shutdown leak messages=0; 11.0s; log=<tmp>
+Running ideology_social_media_worker_test
+=== ideology save basis + mid-materialize (11.7 time points 5 and 6): 460 checks, 0 failures ===
+PASS ideology_save_basis_and_midmaterialize_test; exit=0; shutdown leak messages=0; 11.2s; log=<tmp>
+Running building_runtime_test
+=== ideology social_media worker: 45 checks, 0 failures ===
+PASS ideology_social_media_worker_test; exit=0; shutdown leak messages=0; 17.0s; log=<tmp>
+Running bootstrap_catalog_contract_test
+PASS building_runtime_test; exit=0; shutdown leak messages=0; 14.5s; log=<tmp>
+Running goods_storage_schema_test
+runtime opinion input lifecycle: 146 checks, 0 failures
+PASS runtime_opinion_input_lifecycle_test; exit=0; shutdown leak messages=0; 23.6s; log=<tmp>
+Running economy_cadence_runtime_test
+bootstrap catalog contract: 38 checks, 0 failures
+PASS bootstrap_catalog_contract_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+Running economy_fiscal_reservation_continuation_test
+=== ideology save worker authority: 179 checks, 0 failures ===
+PASS ideology_save_worker_authority_test; exit=0; shutdown leak messages=0; 39.1s; log=<tmp>
+Running economy_stratum_save_restore_test
+=== economy fiscal reservation continuation PASS (58 checks, 0 failures) ===
+PASS economy_fiscal_reservation_continuation_test; exit=0; shutdown leak messages=0; 6.1s; log=<tmp>
+Running resource_visual_layer_test
+PASS economy_cadence_runtime_test; exit=0; shutdown leak messages=0; 10.9s; log=<tmp>
+Running resource_ground_cover_test
+PASS goods_storage_schema_test; exit=0; shutdown leak messages=0; 15.0s; log=<tmp>
+Running resource_visual_update_test
+=== stratum save roundtrip: 98 checks, 0 failures ===
+PASS economy_stratum_save_restore_test; exit=0; shutdown leak messages=0; 6.1s; log=<tmp>
+Running resource_visual_native_test
+resource visual: 61 checks, 0 failures
+PASS resource_visual_layer_test; exit=0; shutdown leak messages=0; 5.2s; log=<tmp>
+Running resource_visual_chunk_inputs_test
+resource ground cover: 23 checks, 0 failures
+PASS resource_ground_cover_test; exit=0; shutdown leak messages=0; 5.1s; log=<tmp>
+Running resource_visual_observation_reference_test
+resource visual chunk inputs: 12 checks, 0 failures
+PASS resource_visual_chunk_inputs_test; exit=0; shutdown leak messages=0; 5.2s; log=<tmp>
+Running cell_lut_incremental_test
+resource visual native: 44 checks, 0 failures
+PASS resource_visual_native_test; exit=0; shutdown leak messages=0; 5.9s; log=<tmp>
+Running bounce_lut_native_test
+resource visual observation reference: 3 checks, 0 failures
+PASS resource_visual_observation_reference_test; exit=0; shutdown leak messages=0; 4.9s; log=<tmp>
+Running economy_worker_restart_day_test
+=== cell LUT incremental: 71 checks, 0 failures ===
+PASS cell_lut_incremental_test; exit=0; shutdown leak messages=0; 4.7s; log=<tmp>
+Running runtime_economy_stage_ops_soak_parity_test
+=== bounce LUT native: 93 checks, 0 failures ===
+PASS bounce_lut_native_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running runtime_economy_parity_test
+resource visual updates: 48 checks, 0 failures
+PASS resource_visual_update_test; exit=0; shutdown leak messages=0; 13.2s; log=<tmp>
+Running runtime_economy_pod_test
+PASS runtime_economy_parity_test; exit=0; shutdown leak messages=0; 5.1s; log=<tmp>
+Running runtime_economy_d7_gate_test
+PASS runtime_economy_stage_ops_soak_parity_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+Running runtime_economy_opcode_ack_test
+PASS runtime_economy_pod_test; exit=0; shutdown leak messages=0; 5.2s; log=<tmp>
+Running runtime_economy_stage_order_contract_test
+PASS runtime_economy_d7_gate_test; exit=0; shutdown leak messages=0; 4.7s; log=<tmp>
+Running runtime_large_ecp2_save_test
+PASS runtime_economy_opcode_ack_test; exit=0; shutdown leak messages=0; 4.7s; log=<tmp>
+Running runtime_economy_authority_soak_test
+PASS runtime_economy_stage_order_contract_test; exit=0; shutdown leak messages=0; 4.6s; log=<tmp>
+Running runtime_authority_m5_m6_gate_test
+=== runtime large ECP2 save: 11 checks, 0 failures ===
+PASS runtime_large_ecp2_save_test; exit=0; shutdown leak messages=0; 5.1s; log=<tmp>
+Running resource_exclusion_bounds_test
+PASS runtime_authority_m5_m6_gate_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running golden_day_hash_test
+resource exclusion bounds: 2 checks, 0 failures
+PASS resource_exclusion_bounds_test; exit=0; shutdown leak messages=0; 4.1s; log=<tmp>
+Running military_index_continuation_test
+PASS runtime_economy_authority_soak_test; exit=0; shutdown leak messages=0; 11.1s; log=<tmp>
+Running runtime_events_pod_test
+=== economy worker restart day: 16 checks, 0 failures ===
+PASS economy_worker_restart_day_test; exit=0; shutdown leak messages=0; 24.6s; log=<tmp>
+Running fiscal_return_intent_test
+PASS military_index_continuation_test; exit=0; shutdown leak messages=0; 5.7s; log=<tmp>
+Running procurement_intent_test
+=== runtime Events POD: 10 checks, 0 failures ===
+PASS runtime_events_pod_test; exit=0; shutdown leak messages=0; 5.5s; log=<tmp>
+Running fiscal_cash_intent_test
+PASS fiscal_return_intent_test; exit=0; shutdown leak messages=0; 6.7s; log=<tmp>
+Running golden_external_advancers_test
+PASS procurement_intent_test; exit=0; shutdown leak messages=0; 5.9s; log=<tmp>
+Running asset_transfer_intent_test
+starter settlement soak: 203 checks, 0 failures
+PASS golden_day_hash_test; exit=0; shutdown leak messages=0; 16.4s; log=<tmp>
+Running research_intent_test
+PASS fiscal_cash_intent_test; exit=0; shutdown leak messages=0; 5.9s; log=<tmp>
+Running treasury_spend_intent_test
+PASS asset_transfer_intent_test; exit=0; shutdown leak messages=0; 7.0s; log=<tmp>
+Running colonization_intent_test
+PASS research_intent_test; exit=0; shutdown leak messages=0; 7.3s; log=<tmp>
+Running inflight_save_boundary_test
+PASS treasury_spend_intent_test; exit=0; shutdown leak messages=0; 7.3s; log=<tmp>
+Running environment_save_continuation_test
+environment continuation: 9 checks, 0 failures
+PASS environment_save_continuation_test; exit=0; shutdown leak messages=0; 5.2s; log=<tmp>
+Running runtime_clock_overload_recovery_test
+in-flight save boundary: 7 checks, 0 failures
+PASS inflight_save_boundary_test; exit=0; shutdown leak messages=0; 6.5s; log=<tmp>
+Running mobile_clock_budget_test
+PASS colonization_intent_test; exit=0; shutdown leak messages=0; 8.5s; log=<tmp>
+Running mobile_runtime_worker_test
+clock overload recovery: 7 checks, 0 failures
+PASS runtime_clock_overload_recovery_test; exit=0; shutdown leak messages=0; 4.9s; log=<tmp>
+Running cloud_weather_quality_test
+starter settlement soak: 350 checks, 0 failures
+PASS golden_external_advancers_test; exit=0; shutdown leak messages=0; 22.6s; log=<tmp>
+Running mobile_msaa_policy_test
+PASS mobile_clock_budget_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running season_refresh_schedule_test
+PASS cloud_weather_quality_test; exit=0; shutdown leak messages=0; 6.1s; log=<tmp>
+Running season_refresh_consumer_test
+=== season refresh schedule: 270 checks, 0 failures ===
+PASS season_refresh_schedule_test; exit=0; shutdown leak messages=0; 5.6s; log=<tmp>
+Running runtime_event_restore_cursor_test
+PASS mobile_msaa_policy_test; exit=0; shutdown leak messages=0; 8.2s; log=<tmp>
+Running country_runtime_test
+season refresh consumer: 19 checks, 0 failures
+PASS season_refresh_consumer_test; exit=0; shutdown leak messages=0; 5.2s; log=<tmp>
+Running runtime_country_peer_bridge_test
+event restore cursor: 4 checks, 0 failures
+PASS runtime_event_restore_cursor_test; exit=0; shutdown leak messages=0; 5.0s; log=<tmp>
+Running modifier_runtime_test
+starter settlement soak: 759 checks, 0 failures
+PASS mobile_runtime_worker_test; exit=0; shutdown leak messages=0; 18.8s; log=<tmp>
+country runtime: 68 checks, 0 failures
+PASS country_runtime_test; exit=0; shutdown leak messages=0; 6.2s; log=<tmp>
+PASS modifier_runtime_test; exit=0; shutdown leak messages=0; 10.5s; log=<tmp>
+runtime country peer bridge: 124 checks, 0 failures
+PASS runtime_country_peer_bridge_test; exit=0; shutdown leak messages=0; 19.1s; log=<tmp>
+Running game_save_roundtrip
+PASS game_save_roundtrip; exit=0; shutdown leak messages=0; 42.7s; log=<tmp>
+regression wall time 8.6 min; slowest:
+    331.1s  replay_matrix
+     92.4s  annual_autosave
+     59.0s  loading_catalog_cooperative_test
+     48.5s  import
+     42.7s  game_save_roundtrip
+     42.5s  ideology_draw_flow_test
+     39.1s  ideology_save_worker_authority_test
+     38.4s  runtime_loading_exit_test
+     30.2s  player_country_ui_smoke_test
+     29.2s  annual_report_ui_test

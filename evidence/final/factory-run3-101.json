@@ -1,0 +1,556 @@
+{
+  "issue": 101,
+  "started": "20261201-214036",
+  "branch": "agent/issue-101",
+  "base": "5a1dc3e068dcc08e0d9ba2d8900b87cb947b964c",
+  "extraChecks": {
+    "run": [
+      "tools/ci/check_golden_determinism.py --runs 3"
+    ],
+    "rejected": [],
+    "alreadyRun": []
+  },
+  "reports": [
+    "Extended the economy save self-test. The reader passed the new cases without a production fix. [Economy POD self-test](~/.keynes-factory/work/gdext/src/runtime_economy_pod_selftest.cpp:910)\n\n- Every strict prefix, including the empty input, was refused without a crash and returned a non-empty error.\n- A flipped body byte returned `economy_pod_ecp1_checksum`. With a recomputed checksum, the wrong marker and unsupported ABI each returned `economy_pod_ecp1_header_invalid`, and the wrong receipt count returned `economy_pod_ecp1_receipt_size_mismatch`.\n- Every refusal preserved the previously loaded state’s `state_hash()`. The valid round trip and older ABI cases still passed.\n\nAll five headless callers passed on both macOS arm64 builds, Debug and Release, using Godot 4.6.3. The temporary test projects used the system certificate file after Godot’s certificate lookup failed in the sandbox. [Godot TLS settings](https://docs.godotengine.org/en/4.6/tutorials/networking/ssl_certificates.html)\n\nThe three Debug determinism runs matched, and the static checks passed. [Determinism results](/private/tmp/keynes-101.MF6OIq/golden-debug/summary.json)\n\nGitHub was unreachable, so validation used the local `fork/master` revision. Hosted Qodo review remains pending the factory commit.\n\n",
+    "- `d8497e97-37e0-4d8c-bdbf-b1a0b1400752` fixed. Every refused restore now verifies that the committed snapshot, ledger, receipts, authority mode, and summaries retain their prior values. The self-test caught injected ledger and summary writes, and the isolated Godot test passed all 8 checks. Factory Qodo re-review is pending. DNS blocked the live upstream check. [Economy self-test](~/.keynes-factory/work/gdext/src/runtime_economy_pod_selftest.cpp:924)\n\n"
+  ],
+  "localReviews": [
+    {
+      "ok": true,
+      "complete": true,
+      "error": null,
+      "comment": "The new cases cover the requested refusal codes and prefix lengths, and the hard-coded offsets (12 for session_epoch, 60 for the receipt count) match the ECP1 header layout. The refusal lambda asserts the error code and state hash as required.\n\nConcerns:\n- The refusal helper needs a stronger unchanged-state check so that the \"no partial write\" guarantee is actually tested.\n- No mutation was found in `restore_ecp1`: every refusal path returns before the commit.\n\nOpen items:\n- The PR notes say the Debug and Release runs for the headless callers are still pending, so those acceptance criteria are not yet verified.",
+      "blocking": [
+        "d8497e97-37e0-4d8c-bdbf-b1a0b1400752"
+      ],
+      "informational": [],
+      "unknown": []
+    },
+    {
+      "ok": true,
+      "complete": true,
+      "error": null,
+      "comment": "The refusal lambda, the state-unchanged comparison, and the wrong-marker, ABI, and receipt-count cases look correct against the reader. The reader commits only after validation, and the corruption cases hit the intended error codes.\n\nOne gap: the truncation loop tests the checksum rather than the parser. It meets the \"no crash, non-empty error\" criterion, but it does not verify the bounds checks the ticket was written to cover. Please reseal the truncated prefixes (so they pass the checksum and reach the length-prefixed reads), or assert specific error codes, so the test actually exercises those bounds checks.",
+      "blocking": [],
+      "informational": [],
+      "unknown": []
+    }
+  ],
+  "pr": "https://github.com/hrhgit/Project.Keynes/pull/104",
+  "finished": "20261201-230819",
+  "verdict": "READY",
+  "reasons": [
+    "checks, CI and the Qodo review of the head all pass"
+  ],
+  "forHuman": [],
+  "facts": {
+    "native_changed": true,
+    "native_rebuilt": true,
+    "native_runtime_ok": true,
+    "head": "719e552c363ab7f9de4ac69f209ae35fcd45f3bd",
+    "stopped_by": null,
+    "plan_questions": [],
+    "rejected_checks": [],
+    "native_requested": false,
+    "disagreements": [],
+    "accepted_disputes": [],
+    "base_failures": [],
+    "base_extra_failures": [],
+    "checks_sha": "719e552c363ab7f9de4ac69f209ae35fcd45f3bd",
+    "new_failures": [],
+    "human_paths": [],
+    "local_blocking": [],
+    "local_review_incomplete": false,
+    "review_status": "completed",
+    "review_complete": true,
+    "review_sha": "719e552c363ab7f9de4ac69f209ae35fcd45f3bd",
+    "findings": [],
+    "review_rounds": 0,
+    "review_round_limit": 3,
+    "review_stalled": false,
+    "ci_state": "success"
+  },
+  "events": [
+    {
+      "at": "2026-12-01T21:40:36-0800",
+      "step": "G0",
+      "errors": []
+    },
+    {
+      "at": "2026-12-01T21:40:39-0800",
+      "step": "worktree",
+      "base": "5a1dc3e068dcc08e0d9ba2d8900b87cb947b964c"
+    },
+    {
+      "at": "2026-12-01T21:55:40-0800",
+      "step": "base-checks",
+      "failed": []
+    },
+    {
+      "at": "2026-12-01T22:03:37-0800",
+      "step": "plan",
+      "ok": true,
+      "missing": []
+    },
+    {
+      "at": "2026-12-01T22:04:42-0800",
+      "step": "base-extra-checks",
+      "failed": []
+    },
+    {
+      "at": "2026-12-01T22:30:08-0800",
+      "step": "checks",
+      "label": "implement-1",
+      "failed": [],
+      "new": [],
+      "results": [
+        {
+          "name": "static:check_size_ratchet.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_size_ratchet.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_cpp_deps.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_cpp_deps.py.log",
+          "seconds": 6
+        },
+        {
+          "name": "static:check_cross_domain_inventory.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_cross_domain_inventory.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_runtime_advancers.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_runtime_advancers.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_runtime_switches.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_runtime_switches.py.log",
+          "seconds": 1
+        },
+        {
+          "name": "static:check_committed_views.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_committed_views.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_save_contracts.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_save_contracts.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_contracts.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_module_contracts.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_resolve_apply.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_resolve_apply.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_api.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_module_api.py.log",
+          "seconds": 1
+        },
+        {
+          "name": "static:check_skill_mirrors.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_skill_mirrors.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_doc_links.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_doc_links.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_map.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_module_map.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:world_ext_bindings.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_world_ext_bindings.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_world_ext_bindings.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_world_ext_bindings.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_script_native_access.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_check_script_native_access.py.log",
+          "seconds": 3
+        },
+        {
+          "name": "static:test_architecture_guards.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_test_architecture_guards.py.log",
+          "seconds": 6
+        },
+        {
+          "name": "static:test_regression_evidence.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_test_regression_evidence.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_runtime_load_consistency.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_test_runtime_load_consistency.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_publish_daily_results.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_test_publish_daily_results.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_daily_results_publish_head.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/static_test_daily_results_publish_head.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "unit:tools/map_authoring/tests",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/unit_tools_map_authoring_tests.log",
+          "seconds": 1
+        },
+        {
+          "name": "native-rebuild",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/native-rebuild.log",
+          "seconds": 274,
+          "libraries": {
+            "Project/project-keynes/addons/dots_ext/bin/macos/libdots_ext.macos.template_debug.arm64.dylib": "f42262cf3be09bd94adeafa5e76c56d5f02eae746a8486ee95ce89e65fa409bb",
+            "Project/project-keynes/addons/dots_ext/bin/macos/libdots_ext.macos.template_release.arm64.dylib": "a57865bd0b34ad55b2f60bf51c366cb41065837936f54529d9d2db98bb97e885"
+          }
+        },
+        {
+          "name": "native-import",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/native-import.log",
+          "seconds": 7
+        },
+        {
+          "name": "native-runtime:libdots_ext.macos.template_debug.arm64.dylib",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/native-runtime_libdots_ext.macos.template_debug.arm64.dylib.log",
+          "seconds": 88
+        },
+        {
+          "name": "native-runtime:libdots_ext.macos.template_release.arm64.dylib",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/native-runtime_libdots_ext.macos.template_release.arm64.dylib.log",
+          "seconds": 89
+        },
+        {
+          "name": "regression",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/regression.log",
+          "seconds": 482
+        },
+        {
+          "name": "extra:tools/ci/check_golden_determinism.py --runs 3",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-implement-1/extra_tools_ci_check_golden_determinism.py_--runs_3.log",
+          "seconds": 64
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T22:30:08-0800",
+      "step": "implement",
+      "attempt": 1,
+      "result": "checks pass"
+    },
+    {
+      "at": "2026-12-01T22:33:02-0800",
+      "step": "local-review",
+      "round": 1,
+      "ok": true,
+      "complete": true,
+      "blocking": 1
+    },
+    {
+      "at": "2026-12-01T23:03:00-0800",
+      "step": "checks",
+      "label": "fix-1796193740159985000",
+      "failed": [],
+      "new": [],
+      "results": [
+        {
+          "name": "static:check_size_ratchet.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_size_ratchet.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_cpp_deps.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_cpp_deps.py.log",
+          "seconds": 13
+        },
+        {
+          "name": "static:check_cross_domain_inventory.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_cross_domain_inventory.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_runtime_advancers.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_runtime_advancers.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_runtime_switches.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_runtime_switches.py.log",
+          "seconds": 1
+        },
+        {
+          "name": "static:check_committed_views.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_committed_views.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_save_contracts.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_save_contracts.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_contracts.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_module_contracts.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_resolve_apply.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_resolve_apply.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_api.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_module_api.py.log",
+          "seconds": 1
+        },
+        {
+          "name": "static:check_skill_mirrors.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_skill_mirrors.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_doc_links.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_doc_links.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_module_map.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_module_map.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:world_ext_bindings.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_world_ext_bindings.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_world_ext_bindings.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_world_ext_bindings.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:check_script_native_access.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_check_script_native_access.py.log",
+          "seconds": 3
+        },
+        {
+          "name": "static:test_architecture_guards.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_test_architecture_guards.py.log",
+          "seconds": 6
+        },
+        {
+          "name": "static:test_regression_evidence.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_test_regression_evidence.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_runtime_load_consistency.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_test_runtime_load_consistency.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_publish_daily_results.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_test_publish_daily_results.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "static:test_daily_results_publish_head.py",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/static_test_daily_results_publish_head.py.log",
+          "seconds": 0
+        },
+        {
+          "name": "unit:tools/map_authoring/tests",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/unit_tools_map_authoring_tests.log",
+          "seconds": 1
+        },
+        {
+          "name": "native-rebuild",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/native-rebuild.log",
+          "seconds": 317,
+          "libraries": {
+            "Project/project-keynes/addons/dots_ext/bin/macos/libdots_ext.macos.template_debug.arm64.dylib": "6b9793c72a45696544cb91fe71f0067fe0ef6c0eb94199e11e4414798626341c",
+            "Project/project-keynes/addons/dots_ext/bin/macos/libdots_ext.macos.template_release.arm64.dylib": "0d210f963a2b09437cd73d53825d4b11ec0774e5102897ab6ca5057d61a50eb3"
+          }
+        },
+        {
+          "name": "native-import",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/native-import.log",
+          "seconds": 10
+        },
+        {
+          "name": "native-runtime:libdots_ext.macos.template_debug.arm64.dylib",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/native-runtime_libdots_ext.macos.template_debug.arm64.dylib.log",
+          "seconds": 95
+        },
+        {
+          "name": "native-runtime:libdots_ext.macos.template_release.arm64.dylib",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/native-runtime_libdots_ext.macos.template_release.arm64.dylib.log",
+          "seconds": 127
+        },
+        {
+          "name": "regression",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/regression.log",
+          "seconds": 609
+        },
+        {
+          "name": "extra:tools/ci/check_golden_determinism.py --runs 3",
+          "ok": true,
+          "code": 0,
+          "log": "~/.keynes-factory/logs/101-20261201-214036/checks-fix-1796193740159985000/extra_tools_ci_check_golden_determinism.py_--runs_3.log",
+          "seconds": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-01T23:06:09-0800",
+      "step": "local-review",
+      "round": 2,
+      "ok": true,
+      "complete": true,
+      "blocking": 0
+    },
+    {
+      "at": "2026-12-01T23:06:16-0800",
+      "step": "pr",
+      "url": "https://github.com/hrhgit/Project.Keynes/pull/104",
+      "head": "719e552c363ab7f9de4ac69f209ae35fcd45f3bd"
+    },
+    {
+      "at": "2026-12-01T23:08:19-0800",
+      "step": "pr-review",
+      "round": 0,
+      "status": "completed",
+      "blocking": 0,
+      "ci": "success"
+    }
+  ],
+  "githubErrors": []
+}

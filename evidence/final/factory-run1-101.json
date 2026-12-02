@@ -1,0 +1,80 @@
+{
+  "issue": 101,
+  "started": "20261201-174756",
+  "branch": "agent/issue-101",
+  "base": "42440f5378c3ec6e7c6e8d7ac810518e14e096bd",
+  "extraChecks": {
+    "run": [
+      "tools/ci/check_golden_determinism.py --runs 3"
+    ],
+    "rejected": [],
+    "alreadyRun": []
+  },
+  "finished": "20261201-190407",
+  "verdict": "NEEDS_HUMAN",
+  "reasons": [
+    "the run failed: [Errno 2] No such file or directory: '~/.keynes-factory/runner/docs/factory/qodo-rules.json'"
+  ],
+  "forHuman": [],
+  "facts": {
+    "native_changed": false,
+    "native_rebuilt": false,
+    "native_runtime_ok": false,
+    "head": null,
+    "stopped_by": "the run failed: [Errno 2] No such file or directory: '~/.keynes-factory/runner/docs/factory/qodo-rules.json'",
+    "plan_questions": [],
+    "rejected_checks": [],
+    "native_requested": false,
+    "disagreements": [],
+    "accepted_disputes": [],
+    "base_failures": [],
+    "base_extra_failures": [],
+    "checks_sha": null,
+    "new_failures": [],
+    "human_paths": [],
+    "local_blocking": [],
+    "local_review_incomplete": false,
+    "review_status": null,
+    "review_complete": null,
+    "review_sha": null,
+    "findings": [],
+    "review_rounds": 0,
+    "review_round_limit": 3,
+    "review_stalled": false,
+    "ci_state": null
+  },
+  "events": [
+    {
+      "at": "2026-12-01T17:47:56-0800",
+      "step": "G0",
+      "errors": []
+    },
+    {
+      "at": "2026-12-01T17:47:59-0800",
+      "step": "worktree",
+      "base": "42440f5378c3ec6e7c6e8d7ac810518e14e096bd"
+    },
+    {
+      "at": "2026-12-01T18:55:17-0800",
+      "step": "base-checks",
+      "failed": []
+    },
+    {
+      "at": "2026-12-01T19:02:16-0800",
+      "step": "plan",
+      "ok": true,
+      "missing": []
+    },
+    {
+      "at": "2026-12-01T19:04:07-0800",
+      "step": "base-extra-checks",
+      "failed": []
+    },
+    {
+      "at": "2026-12-01T19:04:07-0800",
+      "step": "error",
+      "trace": "Traceback (most recent call last):\n  File \"~/.keynes-factory/runner/tools/factory/run.py\", line 539, in process_ticket\n    run.go(issue)\n    ~~~~~~^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/run.py\", line 431, in go\n    if not self.implement(issue, plan, extra, base_failed):\n           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/.keynes-factory/runner/tools/factory/run.py\", line 127, in implement\n    prompt = agent.render(\"implement\", number=str(self.number), title=issue[\"title\"],\n                          body=issue[\"body\"] or \"\", criteria=crit, plan=plan,\n                          feedback=f\"Problems from the previous attempt:\\n\\n{feedback}\" if feedback else \"\")\n  File \"~/.keynes-factory/runner/tools/factory/agent.py\", line 21, in render\n    values = {**values, \"review_rules\": review_rules()}\n                                        ~~~~~~~~~~~~^^\n  File \"~/.keynes-factory/runner/tools/factory/agent.py\", line 33, in review_rules\n    data = json.loads(path.read_text(encoding=\"utf-8\"))\n                      ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"~/.local/share/uv/python/cpython-3.14.7-macos-aarch64-none/lib/python3.14/pathlib/__init__.py\", line 787, in read_text\n    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:\n         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/.local/share/uv/python/cpython-3.14.7-macos-aarch64-none/lib/python3.14/pathlib/__init__.py\", line 771, in open\n    return io.open(self, mode, buffering, encoding, errors, newline)\n           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '~/.keynes-factory/runner/docs/factory/qodo-rules.json'\n"
+    }
+  ],
+  "githubErrors": []
+}

@@ -1,0 +1,64 @@
+size ratchet: 1420 files, 0 violations, 0 growth warnings
+Country direct writes remaining: 0
+C++ dependencies: 603 reference keys (429 debt keys), header_exposed=483, total=2159, 0 violations
+cross-domain inventory: 30 pairs, 0 violations
+runtime advancers: 8 entries, 2 fields, 0 catchup methods, 0 violations
+Runtime switches: {"switches": 97, "reads": 152, "fault_names": 46, "fault_calls": 27, "raw_reads": 0, "unregistered_dynamic": 0}; 0 violations
+committed views: 9 guarded edges, 0 violations
+save contracts: 2 script owners + 12 C++ domains, 0 violations
+module contracts: 12 modules, 9 reviewed reads, 0 violations
+Resolve/Apply: 3 queues, 3 Apply surfaces, 0 violations
+module API: 4 modules (country: 0 legacy, 35 roots; economy: 0 legacy, 40 roots; military: 0 legacy, 4 roots; modifier: 0 legacy, 10 roots), 7 shared contract headers, 0 violations
+skill mirrors: 37 skills, 0 drifting files, 0 violations
+doc links ok; 8 known dead links remain in the baseline
+module map: 0 violations
+world_ext bindings: 673 (economy 117, country 95, runtime 87, climate 76, core 49, effect 39, modifier 37, military 36, ideology 31, trigger 24, visual 23, generation 19, events 17, demo 16, bake_encoders 7); 0 problems
+world_ext binding guard: 15 modules; 0 problems
+can tighten baseline: Project/project-keynes/scripts/game/map_runtime_bridge.gd: economy: 4 -> 3
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_daily_adapter_part1.gd: economy: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_daily_adapter_part2.gd: ideology: 2 -> 0
+can tighten baseline: Project/project-keynes/scripts/game/world_runtime_generation_adapter.gd: ideology: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/geography/map_generation/terrain_gen.gd: core: 3 -> 2
+can tighten baseline: Project/project-keynes/scripts/main/debug_tools.gd: core: 16 -> 0
+can tighten baseline: Project/project-keynes/scripts/simulation/systems/bio_occupancy_daily_system.gd: visual: 1 -> 0
+can tighten baseline: Project/project-keynes/scripts/ui/tile_data_recorder.gd: demo: 1 -> 0
+script native access guard: 798 scripts; 767 native references; 28 files / 50 file-module pairs / 113 cross-module references; 0 problems
+...refusing to write a looser baseline; fix these links first:
+  docs/x.md:1: dead link gone.md
+...........runtime control wakeup: PASS (32 controlled wait transitions)
+.............................................
+----------------------------------------------------------------------
+Ran 59 tests in 5.922s
+
+OK
+::error file=docs/x.md,line=1::docs/x.md:1: dead link gone.md
+baseline holds 1 dead links
+doc links ok; 1 known dead links remain in the baseline
+stale baseline entry (run --write-baseline): docs/x.md -> gone.md: baseline 1, now 0
+baseline holds 0 dead links
+::error::1 tracked docs/ Markdown files are not in the work tree, e.g. docs/sparse/left-out.md; check out all of docs/**/*.md
+..............
+----------------------------------------------------------------------
+Ran 14 tests in 0.004s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.005s
+
+OK
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.008s
+
+OK
+Published 8 days from 2 identical runs at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: /var/folders/00/9s1cvf5n6l909fsq36vfmsw00000gn/T/tmpufehjqlb/site
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.006s
+
+OK
+Running runtime_economy_opcode_ack_test
+PASS runtime_economy_opcode_ack_test; exit=0; shutdown leak messages=0; 3.7s; log=<tmp>
+regression wall time 0.1 min; slowest:
+      3.7s  runtime_economy_opcode_ack_test

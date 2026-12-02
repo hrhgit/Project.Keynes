@@ -1,0 +1,2 @@
+- `d8497e97-37e0-4d8c-bdbf-b1a0b1400752` fixed. Every refused restore now verifies that the committed snapshot, ledger, receipts, authority mode, and summaries retain their prior values. The self-test caught injected ledger and summary writes, and the isolated Godot test passed all 8 checks. Factory Qodo re-review is pending. DNS blocked the live upstream check. [Economy self-test](~/.keynes-factory/work/gdext/src/runtime_economy_pod_selftest.cpp:924)
+
