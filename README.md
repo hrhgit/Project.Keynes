@@ -26,7 +26,7 @@ Two independent `launchd` lanes poll every 600 seconds ([`docs/factory/README.md
 
 - **58+ PRs merged** in `hrhgit/Project.Keynes` through the factory & review gates
 - **34 project rules** mapped to enforcement in [`docs/factory/rule-coverage.md`](docs/factory/rule-coverage.md) (**14 active Qodo review rules** in [`docs/factory/qodo-rules.json`](docs/factory/qodo-rules.json), injected into every code-writing agent prompt)
-- **245 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
+- **248 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
 - **107 performance-tool tests** ([`tools/perf/tests/`](tools/perf/tests/))
 - **16 map-authoring tests** ([`tools/map_authoring/tests/`](tools/map_authoring/tests/))
 - **21 static architecture guards** & CI checks in [`.github/workflows/runtime-checks.yml`](.github/workflows/runtime-checks.yml)
@@ -42,7 +42,31 @@ python3 -m unittest discover -s tools/map_authoring/tests -v
 python3 tools/ci/check_doc_links.py
 ```
 
-For full simulation, C++ GDExtension compilation, and Godot 4.6 headless regression checks, see [`AGENTS.md`](AGENTS.md) and [`docs/build-from-source.md`](docs/build-from-source.md).
+## Full Build and Headless Tests (macOS, Apple Silicon)
+
+Two fresh agent sessions followed these steps from a clean clone on Dec 1, 2026; the second ran this exact section with no workarounds (130 PASS, 0 FAIL). On an Apple Silicon Mac the clone took about 10 minutes and the build plus regressions 19–30 minutes. Plan for about 12 GiB of disk: the clone with history is about 9 GiB.
+
+Prerequisites: Python 3.12+, Xcode command-line tools, [SCons](https://scons.org/) (`python3 -m pip install scons`), and Godot 4.6.x on `PATH` or in `GODOT_BIN` (for example `export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot`). The project pins Godot **4.6.2**; the run above used 4.6.3.
+
+```bash
+git clone --recurse-submodules https://github.com/hrhgit/Project.Keynes.git
+cd Project.Keynes
+# Already cloned without submodules? Run: git submodule update --init --recursive
+(cd gdext && ./rebuild.sh)        # builds the Debug and Release GDExtension dylibs
+python3 tools/ci/run_regression_checks.py --import --roundtrip
+```
+
+The last command runs the static guards and the tooling unit tests, imports the Godot project, then runs the headless regressions and a save/load round trip. It prints one `PASS`/`FAIL` line per test with the path of its log (under the system temp directory unless you pass `--log-dir`). Some passing tests print deliberate error lines from inputs they must refuse; only `FAIL` lines and the exit code matter.
+
+To run one test after the project has been imported (the static guards run first, about 20 seconds in all):
+
+```bash
+python3 tools/ci/run_regression_checks.py tests/runtime/runtime_economy_opcode_ack_test.gd
+```
+
+Use the runner rather than calling `godot --script` directly. Before the first `--import`, Godot cannot see the native classes: it prints `Identifier "DCWorldExt" not declared` and still exits with code 0. The runner fails the test when the log shows script errors.
+
+Windows and Web export steps are in [`docs/build-from-source.md`](docs/build-from-source.md) (Chinese). Repository rules and verification policy are in [`AGENTS.md`](AGENTS.md).
 
 ## Factory Documentation & Evidence Map
 
