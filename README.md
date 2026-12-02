@@ -26,7 +26,7 @@ Two independent `launchd` lanes poll every 600 seconds ([`docs/factory/README.md
 
 - **58+ PRs merged** in `hrhgit/Project.Keynes` through the factory & review gates
 - **34 project rules** mapped to enforcement in [`docs/factory/rule-coverage.md`](docs/factory/rule-coverage.md) (**14 active Qodo review rules** in [`docs/factory/qodo-rules.json`](docs/factory/qodo-rules.json), injected into every code-writing agent prompt)
-- **248 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
+- **272 factory unit & gate-refusal tests** ([`tools/factory/tests/`](tools/factory/tests/))
 - **107 performance-tool tests** ([`tools/perf/tests/`](tools/perf/tests/))
 - **16 map-authoring tests** ([`tools/map_authoring/tests/`](tools/map_authoring/tests/))
 - **21 static architecture guards** & CI checks in [`.github/workflows/runtime-checks.yml`](.github/workflows/runtime-checks.yml)
