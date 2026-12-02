@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from common import FACTORY, godot_environment, sh
+from common import FACTORY, godot_environment, must, sh
 from ticket import section
 
 
@@ -24,13 +24,25 @@ def render(name: str, **values: str) -> str:
     return text
 
 
+def _read_tracked(path: Path) -> str:
+    """The file's text, read from the commit the factory runs when the checkout leaves it out.
+
+    The poller runs from a sparse checkout, and an installed poll.sh may predate the pattern
+    that includes docs/factory/. Reading HEAD's copy works for any installed version."""
+    if path.exists():
+        return path.read_text(encoding="utf-8")
+    repo = FACTORY.parents[1]
+    rel = path.resolve().relative_to(repo.resolve()).as_posix()
+    return must(["git", "-C", str(repo), "show", f"HEAD:{rel}"])
+
+
 def review_rules(path: Path = REVIEW_RULES) -> str:
     """The rules only Qodo review enforces, with their examples, as Markdown for the code-writing prompts.
 
     Raises ValueError when the file has no rules, a rule lacks a name or content, or an example is not
     text, so the agent never runs with a silently empty or partial rule list.
     """
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(_read_tracked(path))
     rules = data.get("rules") if isinstance(data, dict) else None
     if not isinstance(rules, list) or not rules:
         raise ValueError(f"{path}: no rules")

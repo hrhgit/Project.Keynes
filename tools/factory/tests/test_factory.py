@@ -407,3 +407,31 @@ class RunnerCheckoutTest(unittest.TestCase):
         script = (FACTORY / "poll.sh").read_text(encoding="utf-8").splitlines()
         i = next(n for n, l in enumerate(script) if "sparse-checkout set" in l)
         self.assertFalse(script[i].startswith("  "), "sparse patterns must not be set only when the runner is created")
+
+
+class SparseRunnerRulesTest(unittest.TestCase):
+    """An installed poll.sh may still make a runner without docs/factory/. The prompts
+    must get the review rules anyway, from the commit the runner has checked out."""
+
+    def test_rules_are_read_from_head_when_the_checkout_omits_them(self):
+        import subprocess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "tools" / "factory").mkdir(parents=True)
+            (repo / "tools" / "factory" / "x.py").write_text("", encoding="utf-8")
+            (repo / "docs" / "factory").mkdir(parents=True)
+            (repo / "docs" / "factory" / "qodo-rules.json").write_text(
+                agent.REVIEW_RULES.read_text(encoding="utf-8"), encoding="utf-8")
+
+            def git(*args):
+                subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+            git("init", "-q")
+            git("add", ".")
+            git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init")
+            git("sparse-checkout", "set", "--no-cone", "/tools/factory/")
+            rules = repo / "docs" / "factory" / "qodo-rules.json"
+            self.assertFalse(rules.exists())
+            with patch.object(agent, "FACTORY", repo / "tools" / "factory"):
+                text = agent.review_rules(rules)
+            self.assertEqual(text, agent.review_rules())
