@@ -141,14 +141,17 @@ class IssueWorkflowTest(TempFactory):
               patch.object(run, "commit_checked", return_value=True), patch("work.push"),
               patch.object(run, "pr_loop")):
             run.go(ISSUE)
-        for ready, expected in ((False, call(9, ["agent-needs-help"], [])), (True, call(9, ["factory-handoff"], []))):
+        for ready, expected in (
+            (False, [call(7, ["agent-needs-help"], ["agent-working"]), call(9, ["agent-needs-help"], [])]),
+            (True, [call(9, ["factory-handoff"], []), call(7, ["agent-done"], ["agent-working"])]),
+        ):
             with self.subTest(ready=ready):
                 run.gh.relabel.reset_mock()
                 run.gh.open_pr.return_value = None
                 verdict = Verdict("READY" if ready else "NEEDS_HUMAN", [], [])
                 with patch.object(issue_runner, "judge", return_value=verdict):
                     run.finish()
-                self.assertEqual(run.gh.relabel.call_args_list[-1], expected)
+                self.assertEqual(run.gh.relabel.call_args_list, expected)
 
     def test_failed_hand_off_leaves_a_way_to_retry(self):
         run = self.make_run()
@@ -156,11 +159,267 @@ class IssueWorkflowTest(TempFactory):
         run.gh.open_pr.return_value = None
         run.gh.relabel.side_effect = lambda n, add, remove: "relabel #9: 502" if add == ["factory-handoff"] else None
         with patch.object(issue_runner, "judge", return_value=Verdict("READY", [], [])):
-            run.finish()
+            self.assertEqual(run.finish(), 1)
         self.assertIn(call(9, ["agent-needs-help"], []), run.gh.relabel.call_args_list)
+        self.assertNotIn(call(7, ["agent-done"], ["agent-working"]), run.gh.relabel.call_args_list)
+        self.assertIn(call(7, ["agent-needs-help"], ["agent-working"]), run.gh.relabel.call_args_list)
         pr_comments = [c for c in run.gh.comment.call_args_list if c.args[0] == 9]
         self.assertEqual(len(pr_comments), 1)
         self.assertIn("Add `factory-handoff`", pr_comments[0].args[1])
+
+    def test_resumed_handoff_non_network_failure_keeps_checkpoint_and_never_marks_done(self):
+        saved = self.stage_lost_publication()
+        saved.pr = PR
+        saved.facts.review_sha = HEAD
+        saved.facts.review_status = "completed"
+        saved.facts.review_complete = True
+        saved.facts.ci_state = "success"
+        saved.save_resume("finish")
+        other, _ = self.recover_existing_pr(json.loads(saved.resume_path.read_text()), {**PR, "labels": []})
+        other.gh.relabel.side_effect = (
+            lambda n, add, remove: "relabel #7: HTTP 422 label missing" if add == ["factory-handoff"] else None
+        )
+        self.assertEqual(other.finish(), 1)
+        self.assertTrue(saved.resume_path.exists())
+        self.assertNotIn(call(7, ["agent-done"], ["agent-working"]), other.gh.relabel.call_args_list)
+        self.assertIn(call(PR["number"], ["agent-needs-help"], []), other.gh.relabel.call_args_list)
+        pr_comments = [c for c in other.gh.comment.call_args_list if c.args[0] == PR["number"]]
+        self.assertEqual(len(pr_comments), 1)
+        self.assertIn("Add `factory-handoff`", pr_comments[0].args[1])
+
+        # Once the label API recovers on the next poll, the retry clears agent-needs-help and completes handoff.
+        recovered, _ = self.recover_existing_pr(
+            json.loads(saved.resume_path.read_text()), {**PR, "labels": ["agent-needs-help"]})
+        recovered.gh.relabel.return_value = None
+        self.assertEqual(recovered.finish(), 0)
+        self.assertFalse(saved.resume_path.exists())
+        self.assertEqual(recovered.gh.relabel.call_args_list, [
+            call(PR["number"], ["factory-handoff"], ["agent-needs-help"]),
+            call(7, ["agent-done"], ["agent-working"]),
+        ])
+
+    def test_stopped_resume_removes_working_label_and_writes_run_record(self):
+        for case, phase, issue_labels, pr_labels, expected_label in (
+            ("skip label on issue", "publish", ["agent-working", "blocked"], [], "blocked"),
+            ("skip label on pr during finish", "finish", ["agent-working"], ["needs-investigation"], "needs-investigation"),
+            ("help label before finish", "review", ["agent-working", "agent-needs-help"], [], "agent-needs-help"),
+        ):
+            with self.subTest(case=case):
+                saved = self.stage_lost_publication()
+                if phase != "publish":
+                    saved.pr = PR
+                    saved.save_resume(phase)
+                gh = Mock(errors=[])
+                gh.issue.return_value = {**ISSUE, "number": 7, "labels": issue_labels}
+                gh.publication_pr.return_value = {**PR, "labels": pr_labels}
+                gh.relabel.return_value = None
+                runs_dir = self.root / "runs"
+                if runs_dir.exists():
+                    for old in runs_dir.glob("7-*.json"):
+                        old.unlink()
+                with patch("run.GitHub", return_value=gh):
+                    args = issue_runner.argparse.Namespace(issue=7, next=False, dry=False)
+                    self.assertEqual(issue_runner.process_ticket(args, self.cfg), 0)
+                self.assertFalse(saved.resume_path.exists())
+                gh.relabel.assert_called_once_with(7, [], ["agent-working"])
+                created = sorted(runs_dir.glob("7-*.json"))
+                self.assertEqual(len(created), 1)
+                record = json.loads(created[0].read_text())
+                self.assertEqual(record["outcome"], "resume-stopped")
+                self.assertEqual(record["stoppingLabels"], [expected_label])
+                self.assertIn(expected_label, record["reason"])
+                self.assertTrue(any(e["step"] == "resume-stopped" for e in record["events"]))
+
+    def test_saved_checkpoints_are_sorted_numerically(self):
+        for number in (10, 2, 9):
+            run = Run(self.cfg, number, False)
+            run.facts.head = run.facts.checks_sha = HEAD
+            run.record["base"] = HEAD
+            run.record["extraChecks"] = {"run": [], "rejected": [], "alreadyRun": []}
+            run.save_resume("publish", title="t", body="b")
+        resumes = self.root / "resume"
+        self.assertEqual([int(p.stem) for p in issue_runner.saved_checkpoints(resumes)], [2, 9, 10])
+        gh = Mock()
+        self.assertEqual(issue_runner.pick_next_issue(resumes, gh, self.cfg), 2)
+        (resumes / "2.json").unlink()
+        self.assertEqual(issue_runner.pick_next_issue(resumes, gh, self.cfg), 9)
+
+    def test_stuck_checkpoint_yields_to_new_ticket_and_hands_off_at_retry_limit(self):
+        saved = self.stage_lost_publication()
+        gh = Mock(errors=[])
+        gh.relabel.return_value = None
+        gh.open_pr.return_value = None
+        gh.tickets.return_value = [{"number": 12, "labels": ["ready-for-agent"]}]
+
+        def issue_lookup(number):
+            if number == 7:
+                return {**ISSUE, "number": 7, "labels": ["agent-working"]}
+            return {**ISSUE, "number": number, "labels": ["ready-for-agent"]}
+
+        gh.issue.side_effect = issue_lookup
+        gh.publication_pr.side_effect = RuntimeError("HTTP 502 Bad Gateway")
+
+        with patch("run.GitHub", return_value=gh), patch.object(Run, "go") as go, \
+                patch.object(Run, "finish", wraps=Run.finish, autospec=True) as finish_wrap:
+            # Attempt 1 on #7 fails -> checkpoint kept and marked to yield on the next poll.
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg), 1)
+            self.assertTrue(saved.resume_path.exists())
+            self.assertEqual(json.loads(saved.resume_path.read_text())["resumeAttempts"], 1)
+            self.assertTrue(json.loads(saved.resume_path.read_text())["yieldToOther"])
+
+            # Next poll claims new ticket #12 instead of retrying stuck #7 again immediately.
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg), 0)
+            go.assert_called_once()
+            self.assertEqual(go.call_args.args[0]["number"], 12)
+            self.assertFalse(json.loads(saved.resume_path.read_text())["yieldToOther"])
+
+            # Remaining retries on #7 (up to RESUME_RETRY_LIMIT) exhaust the limit and hand off #7.
+            gh.tickets.return_value = []
+            for _ in range(issue_runner.RESUME_RETRY_LIMIT - 1):
+                issue_runner.process_ticket(
+                    issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg)
+        self.assertFalse(saved.resume_path.exists())
+        self.assertIn(call(7, ["agent-needs-help"], ["agent-working"]), gh.relabel.call_args_list)
+        self.assertTrue(any("retry limit" in c.args[1] for c in gh.comment.call_args_list if c.args[0] == 7))
+
+    def test_expired_checkpoint_hands_off_and_deletes_checkpoint(self):
+        saved = self.stage_lost_publication()
+        saved.pr = PR
+        saved.save_resume("review")
+        data = json.loads(saved.resume_path.read_text())
+        data["createdAt"] = 1.0
+        data["lastError"] = "HTTP 504 Gateway Timeout"
+        saved.resume_path.write_text(json.dumps(data), encoding="utf-8")
+
+        gh = Mock(errors=[])
+        gh.issue.return_value = {**ISSUE, "number": 7, "labels": ["agent-working"]}
+        gh.publication_pr.return_value = {**PR, "labels": []}
+        gh.relabel.return_value = None
+        with patch("run.GitHub", return_value=gh), patch("work.ensure") as ensure:
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg), 0)
+        ensure.assert_not_called()
+        self.assertFalse(saved.resume_path.exists())
+        self.assertEqual(gh.relabel.call_args_list, [
+            call(7, ["agent-needs-help"], ["agent-working"]),
+            call(PR["number"], ["agent-needs-help"], []),
+        ])
+        self.assertIn("age limit", gh.comment.call_args.args[1])
+
+    def test_network_failure_pattern_matches_transient_errors_and_rejects_others(self):
+        transient = (
+            "error connecting to api.github.com\ncheck your internet connection",
+            "fatal: unable to access 'https://github.com/hrhgit/Project.Keynes.git/': "
+            "Failed to connect to github.com port 443 after 75002 ms: Couldn't connect to server",
+            "Failed to connect to github.com port 443",
+            "Couldn't connect to server",
+            'Post "https://api.github.com/graphql": context deadline exceeded',
+            "TLS handshake timeout",
+            "HTTP 502 Bad Gateway",
+        )
+        non_network = (
+            "HTTP 422 Unprocessable Entity: Validation Failed",
+            "HTTP 403 Forbidden: Resource not accessible by integration",
+            "HTTP 404 Not Found",
+            "HTTP 401 Bad credentials",
+            "HTTP 500 Internal Server Error",
+            "cannot uniquely identify the previously published PR",
+            "the PR head changed outside the factory",
+            "GraphQL: A pull request already exists",
+            "fatal: non-fast-forward updates were rejected",
+        )
+        for msg in transient:
+            with self.subTest(transient=msg):
+                self.assertIsNotNone(issue_runner.NETWORK_FAILURE.search(msg))
+        for msg in non_network:
+            with self.subTest(non_network=msg):
+                self.assertIsNone(issue_runner.NETWORK_FAILURE.search(msg))
+
+    def test_gh_connectivity_and_deadline_errors_defer_saved_run(self):
+        for msg in ("error connecting to api.github.com", "context deadline exceeded"):
+            with self.subTest(error=msg):
+                saved = self.stage_lost_publication()
+                gh = Mock(errors=[])
+                gh.issue.return_value = {**ISSUE, "number": 7, "labels": ["agent-working"]}
+                gh.publication_pr.side_effect = RuntimeError(msg)
+                with patch("run.GitHub", return_value=gh):
+                    rc = issue_runner.process_ticket(
+                        issue_runner.argparse.Namespace(issue=7, next=False, dry=False), self.cfg)
+                self.assertEqual(rc, 1)
+                self.assertTrue(saved.resume_path.exists())
+                gh.relabel.assert_not_called()
+
+    def test_qodo_outage_through_timeout_defers_saved_run_until_retry_limit(self):
+        def fake_clock():
+            ticks = iter([0.0, 0.0, 61.0])
+            return lambda: next(ticks, 61.0)
+
+        saved = self.stage_lost_publication()
+        saved.pr = PR
+        saved.resume_created_at = 0.0
+        saved.save_resume("review")
+        saved.gh.relabel.return_value = None
+        saved.gh.publication_pr.return_value = {**PR, "labels": []}
+
+        # First failure: Qodo returns None through timeout -> saved run is deferred, not finalized.
+        with (patch("qodo.pr_review", return_value=None),
+              patch("qodo.time.time", side_effect=fake_clock()),
+              patch("qodo.time.sleep") as sleep,
+              patch.object(saved, "wait_ci") as wait_ci):
+            saved.cfg = {**self.cfg, "limits": {**self.cfg["limits"], "prReviewTimeoutMinutes": 1}}
+            saved.pr_loop(ISSUE, [], [])
+        sleep.assert_called_once_with(60)
+        wait_ci.assert_not_called()
+        self.assertEqual(saved.finish(), 1)
+        self.assertTrue(saved.resume_path.exists())
+        saved.gh.relabel.assert_not_called()
+        self.assertIsNone(saved.facts.review_status)
+
+        # Reachable Qodo returning an unfinished session does NOT defer; it finalizes normally.
+        reachable = self.make_run()
+        reachable.pr = PR
+        reachable.facts.head = reachable.facts.checks_sha = HEAD
+        reachable.record["base"] = HEAD
+        reachable.record["extraChecks"] = {"run": [], "rejected": [], "alreadyRun": []}
+        reachable.resume_created_at = 0.0
+        reachable.save_resume("review")
+        reachable.gh.publication_pr.return_value = {**PR, "labels": []}
+        reachable.gh.relabel.return_value = None
+        started = {"review_session": {"commit_sha": HEAD, "status": "started"}, "findings": []}
+        with (patch("qodo.pr_review", return_value=started),
+              patch("qodo.time.time", side_effect=fake_clock()),
+              patch("qodo.time.sleep"),
+              patch.object(reachable, "wait_ci", return_value="success")):
+            reachable.cfg = {**self.cfg, "limits": {**self.cfg["limits"], "prReviewTimeoutMinutes": 1}}
+            reachable.pr_loop(ISSUE, [], [])
+            self.assertEqual(reachable.finish(), 0)
+        self.assertFalse(reachable.resume_path.exists())
+        self.assertEqual(reachable.record["verdict"], "NOT_DONE")
+        self.assertIn(call(7, ["agent-needs-help"], ["agent-working"]), reachable.gh.relabel.call_args_list)
+
+        # Once retry limit is reached, a Qodo read outage hands off to a human and deletes the checkpoint.
+        exhausted = self.make_run()
+        exhausted.pr = PR
+        exhausted.facts.head = exhausted.facts.checks_sha = HEAD
+        exhausted.record["base"] = HEAD
+        exhausted.record["extraChecks"] = {"run": [], "rejected": [], "alreadyRun": []}
+        exhausted.resume_created_at = 0.0
+        exhausted.resume_attempts = issue_runner.RESUME_RETRY_LIMIT
+        exhausted.save_resume("review")
+        exhausted.gh.publication_pr.return_value = {**PR, "labels": []}
+        exhausted.gh.relabel.return_value = None
+        with (patch("qodo.pr_review", return_value=None),
+              patch("qodo.time.time", side_effect=fake_clock()),
+              patch("qodo.time.sleep")):
+            exhausted.cfg = {**self.cfg, "limits": {**self.cfg["limits"], "prReviewTimeoutMinutes": 1}}
+            exhausted.pr_loop(ISSUE, [], [])
+            self.assertEqual(exhausted.finish(), 0)
+        self.assertFalse(exhausted.resume_path.exists())
+        self.assertEqual(exhausted.record["verdict"], "NEEDS_HUMAN")
+        self.assertIn("Qodo PR review read failed", exhausted.facts.stopped_by)
+        self.assertIn(call(7, ["agent-needs-help"], ["agent-working"]), exhausted.gh.relabel.call_args_list)
 
     def test_finish_finds_a_pr_that_create_pr_lost(self):
         # gh created the PR but the lookup after it failed, so run.pr was never set.
@@ -172,6 +431,150 @@ class IssueWorkflowTest(TempFactory):
             run.finish()
         self.assertEqual(judge.call_args.args[0].stopped_by, "the PR was opened but the run lost track of it")
         self.assertEqual(run.gh.relabel.call_args_list[-1], call(9, ["agent-needs-help"], []))
+
+    def stage_lost_publication(self):
+        run = self.make_run()
+        run.facts.head = run.facts.checks_sha = HEAD
+        run.record["base"] = HEAD
+        run.record["extraChecks"] = {"run": [], "rejected": [], "alreadyRun": []}
+        run.save_resume("publish", title="Existing title", body="Existing body")
+        return run
+
+    def recover_existing_pr(self, checkpoint, pr, labels=None):
+        other = self.make_run()
+        other.gh.publication_pr.return_value = pr
+        with (patch("work.ensure"), patch("work.dirty", return_value=False),
+              patch("work.git", return_value=other.branch),
+              patch("work.checkout"), patch("work.head", return_value=HEAD),
+              patch.object(other, "pr_loop") as review):
+            other.resume({**ISSUE, "labels": labels or ["agent-working"]}, checkpoint)
+        return other, review
+
+    def test_network_loss_after_creation_resumes_existing_checked_head(self):
+        saved = self.stage_lost_publication()
+        saved.defer("TLS handshake timeout")
+        other, review = self.recover_existing_pr(
+            json.loads(saved.resume_path.read_text()), {**PR, "headRefName": saved.branch, "labels": []})
+        self.assertEqual(other.facts.checks_sha, HEAD)
+        self.assertEqual(other.pr["number"], PR["number"])
+        review.assert_called_once()
+        other.gh.create_pr.assert_not_called()
+        saved.gh.relabel.assert_not_called()
+
+    def test_changed_remote_head_cannot_reuse_old_check_evidence(self):
+        saved = self.stage_lost_publication()
+        checkpoint = json.loads(saved.resume_path.read_text())
+        with self.assertRaisesRegex(RuntimeError, "head changed"):
+            self.recover_existing_pr(checkpoint, {**PR, "headRefOid": "b" * 40, "labels": []})
+
+    def test_ready_resume_retries_label_without_running_agent(self):
+        saved = self.stage_lost_publication()
+        saved.pr = PR
+        saved.facts.review_sha = HEAD
+        saved.facts.review_status = "completed"
+        saved.facts.review_complete = True
+        saved.facts.ci_state = "success"
+        saved.save_resume("finish")
+        other, review = self.recover_existing_pr(
+            json.loads(saved.resume_path.read_text()), {**PR, "labels": []})
+        review.assert_not_called()
+        other.gh.relabel.return_value = None
+        self.assertEqual(other.finish(), 0)
+        self.assertFalse(saved.resume_path.exists())
+        other.gh.comment.assert_not_called()
+        self.assertIn(call(PR["number"], ["factory-handoff"], []), other.gh.relabel.call_args_list)
+
+    def test_poll_resumes_working_issue_before_looking_for_new_tickets(self):
+        self.stage_lost_publication()
+        gh = Mock()
+        gh.issue.return_value = {**ISSUE, "number": 7, "labels": ["agent-working"]}
+        with (patch("run.GitHub", return_value=gh), patch.object(Run, "resume") as resume,
+              patch.object(Run, "finish", return_value=0)):
+            args = issue_runner.argparse.Namespace(issue=None, next=True, dry=False)
+            self.assertEqual(issue_runner.process_ticket(args, self.cfg), 0)
+        resume.assert_called_once()
+        gh.tickets.assert_not_called()
+
+    def test_poll_recovers_from_live_create_lookup_failure(self):
+        gh = Mock(errors=[])
+        gh.issue.side_effect = [{**ISSUE, "number": 7}, {**ISSUE, "number": 7, "labels": ["agent-working"]}]
+        gh.open_pr.return_value = None
+        gh.relabel.return_value = None
+        gh.create_pr.side_effect = RuntimeError("gh pr list --state failed: TLS handshake timeout")
+        gh.publication_pr.return_value = {**PR, "labels": []}
+
+        def commit_checked(run, message):
+            run.facts.head = run.facts.checks_sha = HEAD
+            return True
+
+        def complete_review(run, issue, extra, base_failed):
+            run.facts.review_status = "completed"
+            run.facts.review_sha = HEAD
+            run.facts.review_complete = True
+            run.facts.ci_state = "success"
+
+        with (patch("run.GitHub", return_value=gh), patch("work.ensure"),
+              patch("work.prepare", return_value=HEAD), patch("work.head", return_value=HEAD),
+              patch("work.git", return_value="agent/issue-7"), patch("work.dirty", return_value=False),
+              patch("checks.base_results", return_value=[]), patch.object(Run, "plan", return_value="") as plan,
+              patch.object(Run, "implement", return_value=True) as implement,
+              patch.object(Run, "local_review", return_value=True) as local,
+              patch.object(Run, "commit_checked", autospec=True, side_effect=commit_checked),
+              patch("work.push") as push,
+              patch.object(Run, "pr_loop", autospec=True, side_effect=complete_review) as review_loop):
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=7, next=False, dry=False), self.cfg), 1)
+            self.assertTrue((self.root / "resume/7.json").exists())
+            gh.relabel.assert_called_once_with(7, ["agent-working"], ["ready-for-agent"])
+            self.assertEqual(issue_runner.process_ticket(
+                issue_runner.argparse.Namespace(issue=None, next=True, dry=False), self.cfg), 0)
+        for stage in (plan, implement, local, push, gh.create_pr, review_loop):
+            stage.assert_called_once()
+        self.assertIn(call(7, ["factory-handoff"], []), gh.relabel.call_args_list)
+        self.assertFalse((self.root / "resume/7.json").exists())
+
+    def test_normal_run_verifies_published_pr_with_real_gh_shape_and_hands_off(self):
+        gh = GitHub(self.cfg["repo"])
+        row = {
+            "number": 9, "url": "https://example.invalid/pr/9", "state": "OPEN", "isDraft": False,
+            "headRefName": "agent/issue-7", "headRefOid": HEAD, "baseRefName": "master",
+            "headRepository": {"id": "R_kgDOT0Bjrw", "name": "Project.Keynes"},
+            "headRepositoryOwner": {"id": "U_kgDOBagzFQ", "login": "hrhgit"},
+            "isCrossRepository": False, "labels": [],
+        }
+
+        def commit_checked(message):
+            run.facts.head = run.facts.checks_sha = HEAD
+            return True
+
+        def complete_review(issue, extra, base_failed):
+            run.facts.review_status = "completed"
+            run.facts.review_sha = HEAD
+            run.facts.review_complete = True
+            run.facts.ci_state = "success"
+
+        run = Run(self.cfg, 7, dry=False)
+        run.gh = gh
+        with (patch.object(gh, "relabel", return_value=None) as relabel,
+              patch.object(gh, "comment"),
+              patch.object(gh, "open_pr", return_value=None),
+              patch.object(gh, "create_pr", return_value={"number": 9, "url": row["url"], "headRefOid": HEAD}),
+              patch("github.must", return_value=json.dumps(row)) as gh_cli,
+              patch("work.ensure"), patch("work.prepare", return_value=HEAD),
+              patch("checks.base_results", return_value=[]), patch.object(run, "plan", return_value=""),
+              patch.object(run, "implement", return_value=True), patch.object(run, "local_review", return_value=True),
+              patch.object(run, "commit_checked", autospec=True, side_effect=commit_checked),
+              patch("work.push"),
+              patch.object(run, "pr_loop", autospec=True, side_effect=complete_review)):
+            run.go(ISSUE)
+            self.assertEqual(run.finish(), 0)
+        self.assertEqual(run.record["verdict"], "READY")
+        self.assertEqual(relabel.call_args_list[-2:], [
+            call(9, ["factory-handoff"], []),
+            call(7, ["agent-done"], ["agent-working"]),
+        ])
+        self.assertIn("headRepositoryOwner", gh_cli.call_args.args[0][gh_cli.call_args.args[0].index("--json") + 1])
+        self.assertFalse(run.resume_path.exists())
 
     def test_rejected_plan_check_stops_before_implementation(self):
         run = self.make_run()
@@ -1410,6 +1813,29 @@ class AdapterTest(TempFactory):
                 self.assertEqual(len(gh.errors), 1)
                 for part in (endpoint, HEAD, "HTTP 503"):
                     self.assertIn(part, gh.errors[0])
+
+    def test_publication_pr_accepts_gh_json_with_or_without_name_with_owner(self):
+        gh = GitHub("hrhgit/Project.Keynes")
+        for label, head_repo in (
+            ("id and name only", {"id": "R_kgDOT0Bjrw", "name": "Project.Keynes"}),
+            ("with nameWithOwner", {"id": "R_kgDOT0Bjrw", "name": "Project.Keynes", "nameWithOwner": "hrhgit/Project.Keynes"}),
+        ):
+            row = {
+                "number": 100, "url": "https://example.invalid/pr/100", "state": "OPEN", "isDraft": False,
+                "headRefName": "agent/issue-7", "headRefOid": HEAD, "baseRefName": "master",
+                "headRepository": head_repo,
+                "headRepositoryOwner": {"id": "U_kgDOBagzFQ", "login": "hrhgit"},
+                "isCrossRepository": False, "labels": [{"name": "factory-handoff"}],
+            }
+            for number, payload in ((None, [row]), (100, row)):
+                with self.subTest(shape=label, number=number):
+                    with patch("github.must", return_value=json.dumps(payload)) as cli:
+                        found = gh.publication_pr("agent/issue-7", "master", number)
+                    self.assertEqual(found["number"], 100)
+                    self.assertEqual(found["labels"], ["factory-handoff"])
+                    args = cli.call_args.args[0]
+                    fields = args[args.index("--json") + 1].split(",")
+                    self.assertTrue({"headRepository", "headRepositoryOwner", "isCrossRepository"} <= set(fields))
 
     def test_save_patch_keeps_tracked_and_untracked_edits(self):
         tree = self.root / "tree"

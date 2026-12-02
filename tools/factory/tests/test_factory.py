@@ -192,6 +192,39 @@ class PlanTest(unittest.TestCase):
                                "tools/ci/run_regression_checks.py tests/a.gd; rm -rf /",
                                "python3 -c 'print(1)'"])
 
+    def test_markdown_code_blocks_preserve_check_command_validation(self):
+        pattern = load_config()["checks"]["extraCheckPattern"]
+        focused = "tools/ci/run_regression_checks.py tests/game/game_settings_service_test.gd"
+        forbidden = "tools/ci/check_save_contracts.py | cat"
+        for opening, closing in (("```text", "```"), ("````bash", "`````"),
+                                 ("  ~~~sh", "   ~~~~"), ("```", "```")):
+            with self.subTest(opening=opening, closing=closing):
+                plan = (f"## Checks\n{opening}\npython3 {focused}\n{forbidden}\n{closing}\n"
+                        "- `tools/ci/check_save_contracts.py`\n"
+                        "## Questions\nnone\n")
+                ok, rejected, duplicate = checks.extra_checks(agent.plan_checks(plan), pattern)
+                self.assertEqual(ok, [focused, "tools/ci/check_save_contracts.py"])
+                self.assertEqual(rejected, [forbidden])
+                self.assertEqual(duplicate, [])
+
+    def test_fenced_headings_and_short_fences_do_not_hide_check_content(self):
+        pattern = load_config()["checks"]["extraCheckPattern"]
+        plan = ("## Fit\nx\n## Reuse\nx\n## Affected\nx\n## Plan\n"
+                "```markdown\n## Checks\nignored example\n```\n"
+                "## Checks\n````text\ntools/ci/check_save_contracts.py\n"
+                "```\n## Questions\necho blocked\n````\n## Questions\nnone\n")
+        self.assertEqual(agent.plan_complete(plan), [])
+        self.assertEqual(agent.plan_questions(plan), [])
+        ok, rejected, _ = checks.extra_checks(agent.plan_checks(plan), pattern)
+        self.assertEqual(ok, ["tools/ci/check_save_contracts.py"])
+        self.assertIn("## Questions", rejected)
+        self.assertIn("echo blocked", rejected)
+
+    def test_unclosed_fence_does_not_turn_fenced_text_into_plan_sections(self):
+        plan = self.PLAN.replace("## Checks\n", "## Checks\n```text\n")
+        self.assertEqual(agent.plan_complete(plan), ["questions"])
+        self.assertIn("## Questions", agent.plan_checks(plan))
+
     def test_checks_the_factory_already_runs_are_not_rejected(self):
         # Issues #23-#26: these two lines in a plan stopped the run as rejected checks.
         cfg = load_config()

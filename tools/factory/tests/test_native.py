@@ -99,6 +99,7 @@ class NativeWorkflowTest(TempFactory):
         gh = Mock(errors=[])
         gh.relabel.return_value = gh.open_pr.return_value = None
         gh.create_pr.return_value = PR
+        gh.publication_pr.side_effect = lambda *args: {**PR, "headRefOid": work.head(str(self.repo))}
         pr = {**PR, "headRefOid": self.base}
         self.cfg["limits"]["implementAttempts"] = 2
         self.cfg["limits"]["checkFixRounds"] = 1

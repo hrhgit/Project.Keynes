@@ -127,7 +127,11 @@ Tier: full
 
 ## Issue 模式
 
-Issue 定时任务独立运行 `run.py --next`（`config.json` 的 `autoClaimIssues`，默认开）：按创建时间取最早一张打了 `ready-for-agent`、没有 `agent-working` / `agent-needs-help` / 跳过标签、且 `agent/issue-N` 分支上没有打开的 PR 的 issue，与 `run.py --issue N` 一样处理；锁被占用时这一轮不认领。认领时移除 `ready-for-agent`，所以一张工单只会被自动认领一次；结论不是 READY 时要人移除 `agent-needs-help` 并重新加 `ready-for-agent` 才会再跑。也可以手动运行 `run.py --issue N` 指定工单。已关闭或没有 `ready-for-agent` 的 issue 直接跳过（`--dry` 只看 G0，不受此限）。Issue 模式的分支名以 `agent/issue-` 开头（`config.json` 的 `issueBranchPrefix`），PR 轮询默认跳过这类 PR，避免两边同时修同一个 PR 或在结论出来前合并；没有标签就是安全状态，所以加标签失败、PR 查找失败都不会让轮询提前接手。结论为 READY 时工厂加 `factory-handoff`，交给 PR 轮询按合并条件处理；加不上就加 `agent-needs-help` 并在 PR 上说明由人补加。其他结论加 `agent-needs-help`，由人处理。`gh pr create` 之后查找 PR 失败时，`finish()` 再按分支找一次，找到就照样贴标签。Codex 在实现或修复期间退出失败或超时，当场停下，保存本地补丁并列出路径。
+Issue 定时任务独立运行 `run.py --next`（`config.json` 的 `autoClaimIssues`，默认开）。先按工单号数值顺序（如 `9` 在 `10` 之前）接回保存的发布或交接步骤，再按创建时间领取最早的可开工工单。若某个已保存检查点在重试中再次失败，下一轮 `--next` 会让位给其他检查点或可开工的新工单，避免单个卡住的检查点阻塞队列。新工单须有 `ready-for-agent`，没有 `agent-working`、`agent-needs-help` 或跳过标签，且 `agent/issue-N` 分支上没有打开的 PR。认领时移除 `ready-for-agent`。锁被占用时这一轮跳过。也可以运行 `run.py --issue N` 指定工单，`--dry` 只看 G0。
+
+检查通过的提交在推送前写入 `~/.keynes-factory/resume/<编号>.json`，其中保留工单、分支、提交、检查结果和 PR 信息。遇到临时网络故障（`NETWORK_FAILURE` 匹配 TLS/IO/连接超时或重置、DNS 失败、`error connecting to <host>`、`Failed to connect to <host>`、`Couldn't connect to server`、`context deadline exceeded`、HTTP 502/503/504）、`PublicationPending`，或 Qodo PR 评审在超时前持续读取失败（`pr_review()` 返回 `None`，`read_failed: true`）时，下次轮询从保存的步骤继续。每个检查点最多自动重试 `RESUME_RETRY_LIMIT = 3` 次且最长保留 `RESUME_MAX_AGE_SECONDS = 6 * 3600`（6 小时）；达到重试或时效上限后，工厂交给人处理（打 `agent-needs-help`、移除 `agent-working`）并删除检查点。已创建 PR 时，`GitHub.publication_pr()` 通过 `isCrossRepository`、`headRepositoryOwner.login` 与 `headRepository.name`（有 `nameWithOwner` 时一并核对）确认来源仓库，并核对分支、目标、非草稿、打开状态与提交后，在原 PR 上接着读 Qodo 和 CI。未完成的交接只重试标签操作。分支被别人更新或 PR 已关闭时停止自动接续；被跳过标签（或 `finish` 阶段前的 `agent-needs-help`）停止接续时，工厂移除工单上的 `agent-working`、删除检查点并写出说明原因的运行记录。恢复时运行的工单附加检查仍按现有白名单校验。
+
+PR 轮询只接手有 `factory-handoff` 的 Issue PR，避免两个任务同时修同一个 PR。Issue 结论为 READY 时先给 PR 加 `factory-handoff` 再给工单标 `agent-done`，确保 PR 对轮询不可见时工单绝不会被标成完成；若加 `factory-handoff` 因任何原因失败，无论常规路径还是恢复路径，都会给 PR 加 `agent-needs-help` 并贴出人工交接说明，同时保留检查点待重试（直到成功或达到重试/时效上限后转交给人）。需要人处理的结论加 `agent-needs-help`。Codex 在实现或修复期间退出失败或超时时保存本地补丁，并在运行记录中列出路径。
 
 ```mermaid
 flowchart TD
@@ -158,6 +162,8 @@ flowchart TD
   V -- READY --> D[agent-done<br/>后续由 PR 模式检查合并条件]
   V -- NEEDS_FIX / NOT_DONE / NEEDS_HUMAN --> H
 ```
+
+计划里的检查命令每行一条，可用 Markdown 代码块包裹。代码块内的命令仍逐行通过原有白名单校验。
 
 计划里要求的额外检查，会在计划写完后先在目标分支上跑一遍。基线上就失败的额外检查（例如和这次改动无关的耗时检查）不挡这次改动，PR 描述里会列出；静态护栏和默认回归仍然是任何失败都要修。
 

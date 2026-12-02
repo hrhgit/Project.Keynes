@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 from common import FACTORY, godot_environment, must, sh
-from ticket import section
+from ticket import HEADING
 
 
 REVIEW_RULES = FACTORY.parents[1] / "docs" / "factory" / "qodo-rules.json"
@@ -155,6 +156,34 @@ def parse_conflict_resolutions(report: str, paths: list[str]) -> dict[str, tuple
     return resolutions
 
 
+_MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _plan_sections(plan: str) -> dict[str, list[str]]:
+    """Read plan headings outside code fences and keep the fenced content verbatim."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] = []
+    fence = ""
+    for line in plan.splitlines():
+        marker = _MARKDOWN_FENCE.match(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            else:
+                current.append(line)
+            continue
+        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            fence = marker[1]
+            continue
+        heading = HEADING.match(line)
+        if heading:
+            current = []
+            sections.setdefault(heading[1].strip().lower(), current)
+        else:
+            current.append(line)
+    return sections
+
+
 def _items(lines: list[str] | None) -> list[str]:
     out = []
     for line in lines or []:
@@ -165,14 +194,15 @@ def _items(lines: list[str] | None) -> list[str]:
 
 
 def plan_checks(plan: str) -> list[str]:
-    return _items(section(plan, ("checks",)))
+    return _items(_plan_sections(plan).get("checks"))
 
 
 def plan_questions(plan: str) -> list[str]:
-    return _items(section(plan, ("questions",)))
+    return _items(_plan_sections(plan).get("questions"))
 
 
 def plan_complete(plan: str) -> list[str]:
     """Section headings the plan is missing."""
     need = ("fit", "reuse", "affected", "plan", "checks", "questions")
-    return [h for h in need if section(plan, (h,)) is None]
+    sections = _plan_sections(plan)
+    return [h for h in need if h not in sections]

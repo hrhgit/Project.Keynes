@@ -60,13 +60,15 @@ def wait_pr_review(qodo: str, pr_url: str, head: str, timeout_min: int, poll: in
     """Poll until Qodo finishes a review of `head`. Returns the last read, with `timed_out` set."""
     deadline = time.time() + timeout_min * 60
     last: dict | None = None
+    attempted = False
     while time.time() < deadline:
+        attempted = True
         last = pr_review(qodo, pr_url)
         session = (last or {}).get("review_session") or {}
         if session.get("commit_sha") == head and session.get("status") not in (None, "started"):
-            return {**last, "timed_out": False}
+            return {**last, "timed_out": False, "read_failed": False}
         time.sleep(poll)
-    return {**(last or {}), "timed_out": True}
+    return {**(last or {}), "timed_out": True, "read_failed": attempted and last is None}
 
 
 def blocking(findings: list[dict]) -> list[dict]:

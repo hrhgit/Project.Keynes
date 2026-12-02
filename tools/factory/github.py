@@ -13,6 +13,10 @@ from verdict import CIFacts, CIRun
 PR_MERGE_FIELDS = "body,headRefOid,baseRefName,baseRefOid,changedFiles,state,isDraft,isCrossRepository,labels,mergeable"
 
 
+class PublicationPending(RuntimeError):
+    """GitHub accepted a write but its new state is not visible yet."""
+
+
 @dataclass(frozen=True)
 class ChangedFile:
     filename: str
@@ -79,12 +83,58 @@ class GitHub:
                             "--json", "number,url,headRefOid"])
         return items[0] if items else None
 
+    def _same_head_repo(self, row: dict) -> bool:
+        if row.get("isCrossRepository") is not False:
+            return False
+        head_repo = row.get("headRepository")
+        head_owner = row.get("headRepositoryOwner")
+        if not isinstance(head_repo, dict) or not isinstance(head_owner, dict):
+            return False
+        owner = head_owner.get("login")
+        name = head_repo.get("name")
+        if not isinstance(owner, str) or not owner or not isinstance(name, str) or not name:
+            return False
+        if f"{owner}/{name}".casefold() != self.repo.casefold():
+            return False
+        full = head_repo.get("nameWithOwner")
+        if full not in (None, "") and (not isinstance(full, str) or full.casefold() != self.repo.casefold()):
+            return False
+        return True
+
+    def publication_pr(self, branch: str, base: str, number: int | None) -> dict | None:
+        """Find the original PR, including a closed one that must not be recreated."""
+        fields = ("number,url,state,isDraft,headRefName,headRefOid,headRepository,"
+                  "headRepositoryOwner,isCrossRepository,baseRefName,labels")
+        if number is None:
+            rows = self._json(["pr", "list", "--state", "all", "--head", branch, "--json", fields])
+        else:
+            rows = [self._json(["pr", "view", str(number), "--json", fields])]
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise RuntimeError("GitHub returned invalid PR metadata")
+        matches = [row for row in rows if row.get("headRefName") == branch and self._same_head_repo(row)]
+        opened = [row for row in matches if row.get("state") == "OPEN"]
+        matches = opened or matches
+        if len(matches) > 1 or (number is not None and (not matches or matches[0].get("number") != number)):
+            raise RuntimeError("cannot uniquely identify the previously published PR")
+        if not matches:
+            return None
+        pr = matches[0]
+        if pr.get("baseRefName") != base or pr.get("state") != "OPEN" or pr.get("isDraft") is not False:
+            raise RuntimeError("the previously published PR is closed, a draft, or targets a different branch")
+        try:
+            labels = [label["name"] for label in pr["labels"]]
+        except (KeyError, TypeError) as e:
+            raise RuntimeError("GitHub returned invalid PR labels") from e
+        if any(not isinstance(name, str) for name in labels):
+            raise RuntimeError("GitHub returned invalid PR labels")
+        return {**pr, "labels": labels}
+
     def create_pr(self, branch: str, base: str, title: str, body: str) -> dict:
         must(["gh", "pr", "create", "-R", self.repo, "--head", branch, "--base", base,
               "--title", title, "--body-file", "-"], stdin=body)
         pr = self.open_pr(branch)
         if not pr:
-            raise RuntimeError("the PR was created but cannot be found")
+            raise PublicationPending("the PR was created but cannot be found yet")
         return pr
 
     def edit_pr_body(self, number: int, body: str) -> None:
