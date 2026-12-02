@@ -4,6 +4,7 @@
 #include "runtime_economy_ecp2.h"
 #include "economy_hash.h"
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
 #include <type_traits>
@@ -901,11 +902,112 @@ bool RuntimeEconomyPodAuthority::self_test(std::string &error) {
         restored._authority_mode;
     const std::vector<RuntimeEconomyPodReceipt> receipts_before_reject =
         restored._terminal_receipts;
-    const int64_t summary_population_before_reject =
-        restored._summary_population;
+    const auto business_summary = [&restored]() {
+        return std::array<int64_t, 6>{
+            restored._summary_population, restored._summary_funds,
+            restored._summary_markets, restored._summary_buildings,
+            restored._summary_cohorts, restored._summary_families,
+        };
+    };
+    const auto summary_before_reject = business_summary();
+    const auto mirror_digests = [&restored]() {
+        const auto &mirror = restored._committed_ledger_state;
+        // Recompute the digest to catch writes that leave the cached hash intact.
+        return std::array{mirror.source_state_hash, mirror.ledger_hash,
+                          mirror.computed_hash()};
+    };
+    const auto mirror_before_reject = mirror_digests();
     RuntimeEconomyLedgerState ledger_before_reject;
     if (!restored.export_committed_ledger(ledger_before_reject, error))
         return false;
+
+    const auto expect_ecp1_refusal = [&](
+            const std::vector<uint8_t> &bytes, const char *test_case,
+            const char *expected_error = nullptr) {
+        std::string restore_error;
+        const bool accepted =
+            restored.restore_ecp1(bytes.data(), bytes.size(), restore_error);
+        const auto &committed = restored._committed;
+        const bool committed_unchanged =
+            committed.session_epoch == committed_before_reject.session_epoch &&
+            committed.generation == committed_before_reject.generation &&
+            committed.state_hash == committed_before_reject.state_hash &&
+            committed.committed_day == committed_before_reject.committed_day &&
+            committed.from_day == committed_before_reject.from_day &&
+            committed.epoch_sample_day == committed_before_reject.epoch_sample_day &&
+            committed.input_generation == committed_before_reject.input_generation &&
+            committed.country_generation == committed_before_reject.country_generation &&
+            committed.dirty_families == committed_before_reject.dirty_families &&
+            committed.completed_stage_mask == committed_before_reject.completed_stage_mask &&
+            committed.pending_outbox == committed_before_reject.pending_outbox &&
+            committed.pending_inbox == committed_before_reject.pending_inbox &&
+            committed.operation_gate_mask == committed_before_reject.operation_gate_mask &&
+            committed.population_error == committed_before_reject.population_error &&
+            committed.money_error == committed_before_reject.money_error &&
+            committed.goods_error == committed_before_reject.goods_error &&
+            committed.changed_cells == committed_before_reject.changed_cells &&
+            committed.changed_cohorts == committed_before_reject.changed_cohorts &&
+            committed.committed == committed_before_reject.committed &&
+            committed.authority_ready == committed_before_reject.authority_ready &&
+            std::memcmp(committed.fallback_reason, committed_before_reject.fallback_reason,
+                        sizeof(committed.fallback_reason)) == 0;
+        RuntimeEconomyLedgerState ledger_after_reject;
+        std::string ledger_error;
+        const bool state_unchanged =
+            restored.state_hash() == state_hash_before_reject &&
+            committed_unchanged &&
+            restored._authority_mode == mode_before_reject &&
+            business_summary() == summary_before_reject &&
+            receipts_equal(restored._terminal_receipts, receipts_before_reject) &&
+            mirror_digests() == mirror_before_reject &&
+            restored.export_committed_ledger(ledger_after_reject, ledger_error) &&
+            ledgers_equal(ledger_after_reject, ledger_before_reject);
+        if (!accepted && !restore_error.empty() && state_unchanged &&
+            (expected_error == nullptr || restore_error == expected_error)) {
+            return true;
+        }
+        error = std::string("economy_pod_ecp1_refusal_failed: ") + test_case +
+            " size=" + std::to_string(bytes.size()) +
+            " accepted=" + (accepted ? "true" : "false") +
+            " error=\"" + restore_error + '"' +
+            " expected=" + (expected_error == nullptr ? "<non-empty>" : expected_error) +
+            " state_unchanged=" + (state_unchanged ? "true" : "false");
+        return false;
+    };
+    for (size_t size = 0; size < encoded.size(); ++size) {
+        // Give the reader only the prefix, with no bytes from the discarded suffix.
+        const std::vector<uint8_t> prefix(encoded.begin(), encoded.begin() + size);
+        if (!expect_ecp1_refusal(prefix, "truncated prefix")) return false;
+    }
+
+    constexpr size_t payload_offset = 12;
+    constexpr size_t receipt_count_offset = 60;
+    std::vector<uint8_t> checksum_mismatch = encoded;
+    checksum_mismatch[payload_offset] ^= 1u;
+    if (!expect_ecp1_refusal(checksum_mismatch, "flipped payload byte",
+                             "economy_pod_ecp1_checksum")) {
+        return false;
+    }
+
+    const struct {
+        size_t offset;
+        uint32_t value;
+        const char *test_case;
+        const char *expected_error;
+    } corruptions[] = {
+        {0, 0u, "wrong section marker", "economy_pod_ecp1_header_invalid"},
+        {4, 0u, "unsupported ABI version", "economy_pod_ecp1_header_invalid"},
+        {receipt_count_offset, static_cast<uint32_t>(authority._terminal_receipts.size()) + 1u,
+         "wrong receipt count", "economy_pod_ecp1_receipt_size_mismatch"},
+    };
+    for (const auto &corruption : corruptions) {
+        std::vector<uint8_t> bytes(encoded.begin(), encoded.end() - sizeof(uint64_t));
+        write_u32_at(bytes, corruption.offset, corruption.value);
+        reseal(bytes);
+        if (!expect_ecp1_refusal(bytes, corruption.test_case, corruption.expected_error)) {
+            return false;
+        }
+    }
 
     std::vector<uint8_t> malformed(encoded.begin(), encoded.end() - 8);
     constexpr size_t abi4_ledger_metadata_size = 32;
@@ -923,22 +1025,12 @@ bool RuntimeEconomyPodAuthority::self_test(std::string &error) {
                  malformed_ledger.ledger_hash);
     write_u32_at(malformed, cohort_cells_offset + 4, 1);
     reseal(malformed);
-    std::string rejected_error;
-    RuntimeEconomyLedgerState ledger_after_reject;
-    if (restored.restore_ecp1(malformed.data(), malformed.size(), rejected_error) ||
-        rejected_error != "economy_pod_population_page_cell_mismatch" ||
-        restored.state_hash() != state_hash_before_reject ||
-        restored._committed.generation != committed_before_reject.generation ||
-        restored._committed.state_hash != committed_before_reject.state_hash ||
-        restored._authority_mode != mode_before_reject ||
-        restored._summary_population != summary_population_before_reject ||
-        !receipts_equal(restored._terminal_receipts, receipts_before_reject) ||
-        !restored.export_committed_ledger(ledger_after_reject, error) ||
-        !ledgers_equal(ledger_after_reject, ledger_before_reject)) {
-        error = "economy_pod_failed_restore_mutated_state";
+    if (!expect_ecp1_refusal(malformed, "mismatched population page cell",
+                             "economy_pod_population_page_cell_mismatch")) {
         return false;
     }
 
+    std::string rejected_error;
     RuntimeEconomyLedgerState bad_hash = fixture_ledger;
     bad_hash.ledger_hash ^= 1u;
     if (restored.import_committed_ledger(bad_hash, rejected_error) ||
