@@ -41,8 +41,10 @@ if [ -f "$HOME_DIR/runner-ref" ]; then
 fi
 if [ ! -e "$runner/.git" ]; then
   git -C "$KEYNES_REPO" worktree add --no-checkout --detach "$runner" "$ref"
-  git -C "$runner" sparse-checkout set --no-cone '/tools/factory/' '/.github/'
 fi
+# Set the patterns on every poll so an existing runner picks up new ones.
+# docs/factory/ holds qodo-rules.json, which every code-writing prompt reads.
+git -C "$runner" sparse-checkout set --no-cone '/tools/factory/' '/.github/' '/docs/factory/'
 git -C "$runner" checkout -q --detach "$ref"
 cd "$runner"
 if [ ! -f "tools/factory/$entry" ]; then
