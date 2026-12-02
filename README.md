@@ -44,9 +44,9 @@ python3 tools/ci/check_doc_links.py
 
 ## Full Build and Headless Tests (macOS, Apple Silicon)
 
-A fresh agent session followed these steps from a clean clone on Dec 1, 2026 (commit `42440f537`). The native build plus the regression run took about 30 minutes on an Apple Silicon Mac.
+Two fresh agent sessions followed these steps from a clean clone on Dec 1, 2026; the second ran this exact section with no workarounds (130 PASS, 0 FAIL). On an Apple Silicon Mac the clone took about 10 minutes and the build plus regressions 19–30 minutes. Plan for about 12 GiB of disk: the clone with history is about 9 GiB.
 
-Prerequisites: Python 3.12+, Xcode command-line tools, [SCons](https://scons.org/) (`python3 -m pip install scons`), and Godot 4.6.x on `PATH` or in `GODOT_BIN`. The project pins Godot **4.6.2**; the run above used 4.6.3.
+Prerequisites: Python 3.12+, Xcode command-line tools, [SCons](https://scons.org/) (`python3 -m pip install scons`), and Godot 4.6.x on `PATH` or in `GODOT_BIN` (for example `export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot`). The project pins Godot **4.6.2**; the run above used 4.6.3.
 
 ```bash
 git clone --recurse-submodules https://github.com/hrhgit/Project.Keynes.git
@@ -56,9 +56,9 @@ cd Project.Keynes
 python3 tools/ci/run_regression_checks.py --import --roundtrip
 ```
 
-The last command imports the Godot project once, runs the static guards, then runs the headless regressions and a save/load round trip. It prints one `PASS`/`FAIL` line per test and keeps the logs.
+The last command runs the static guards and the tooling unit tests, imports the Godot project, then runs the headless regressions and a save/load round trip. It prints one `PASS`/`FAIL` line per test with the path of its log (under the system temp directory unless you pass `--log-dir`). Some passing tests print deliberate error lines from inputs they must refuse; only `FAIL` lines and the exit code matter.
 
-To run one test after the project has been imported:
+To run one test after the project has been imported (the static guards run first, about 20 seconds in all):
 
 ```bash
 python3 tools/ci/run_regression_checks.py tests/runtime/runtime_economy_opcode_ack_test.gd
