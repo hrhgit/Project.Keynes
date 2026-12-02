@@ -17,7 +17,7 @@ A procedural hex-world economy and civilization simulation. Godot 4.6 runs the U
 
 ## Project rules
 
-Each rule says where it applies, why, and what enforces it. The full list of 33 rules and their enforcement is in `docs/factory/rule-coverage.md`; the 14 that only review can judge are Qodo rules in `docs/factory/qodo-rules.json`.
+Each rule says where it applies, why, and what enforces it. The full list of 34 rules and their enforcement is in `docs/factory/rule-coverage.md`; the 14 that only review can judge are Qodo rules in `docs/factory/qodo-rules.json`.
 
 1. **Load must not decide results.** Where: everything that computes a simulated day (C++ runtime, GDScript adapters). Why: the same seed, content and sealed commands must give the same day, byte for byte; when machine load once changed the economy's cadence, the same world diverged. Enforced by: `check_golden_determinism.py`, `check_replay_matrix.py`, Qodo rule "simulation results must not depend on timing or load".
 2. **The front end only reads published frames.** Where: `scripts/ui/`, `scripts/rendering/`. Why: the simulation is one timeline owned by the executor; a UI that reads live state shows a mix of days. Enforced by: `check_script_native_access.py` (native access only), Qodo rule "the front end only reads published frames".
